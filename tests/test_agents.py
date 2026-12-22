@@ -27,3 +27,19 @@ def test_validation_is_read_only():
     result = validate_remediation_preview({"transactions": frame}, [])
     assert result["passed"]
     pd.testing.assert_frame_equal(frame, before)
+
+
+def test_resolution_agent_uses_plan_critic_feedback():
+    anomaly = Anomaly(
+        category="distribution_drift",
+        title="Transaction segment distribution drift",
+        description="Observed category proportions differ from baseline.",
+        severity=Severity.MEDIUM,
+        dataset="transactions",
+        metric="segment_distribution",
+    )
+    actions = ResolutionAgent().recommend([anomaly], feedback=["distribution_drift"])
+    covered = {category for action in actions for category in action.covers_categories}
+
+    assert "distribution_drift" in covered
+    assert any("owner-reviewed follow-up" in action.action for action in actions)
