@@ -6,6 +6,7 @@ services:
     env_file:
       - .env
     environment:
+      PORT: "8000"
       DATABASE_URL: postgresql://datasleuth:datasleuth@postgres:5432/datasleuth
       DATASLEUTH_DATA_DIR: /app/data/demo
       DATASLEUTH_DB_PATH: /tmp/datasleuth.db
