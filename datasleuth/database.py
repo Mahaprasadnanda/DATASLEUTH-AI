@@ -36,7 +36,11 @@ class IncidentStore:
         if self.use_postgres:
             import psycopg
             from psycopg.rows import dict_row
-            connection = psycopg.connect(self.database_url, row_factory=dict_row)
+            connection = psycopg.connect(
+                self.database_url,
+                row_factory=dict_row,
+                prepare_threshold=None,
+            )
         else:
             connection = sqlite3.connect(self.path)
             connection.row_factory = sqlite3.Row
