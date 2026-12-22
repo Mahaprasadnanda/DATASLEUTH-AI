@@ -34,7 +34,7 @@ _allowed_origins = list(dict.fromkeys(_default_origins + _extra_origins))
 # Vercel preview deployments get a unique hash-based hostname. Permit only
 # this project's preview URLs under the known Vercel team domain.
 _vercel_preview_origin_regex = (
-    r"^https://datasleuth-[a-z0-9]+-mahaprasad-nandas-projects\\.vercel\\.app$"
+    r"^https://datasleuth-[a-z0-9]+-mahaprasad-nandas-projects\.vercel\.app$"
 )
 
 app.add_middleware(
