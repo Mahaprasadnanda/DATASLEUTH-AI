@@ -132,6 +132,25 @@ class ResolutionAgent:
                 sql_preview="SELECT transaction_id, amount, transaction_type, status FROM transactions WHERE amount < 0;",
                 risk="high", covers_categories=["validity"],
             ))
+        # The planner receives critic feedback from the previous graph pass.
+        # Add a conservative, owner-reviewed follow-up for any still-uncovered
+        # category rather than silently claiming that the plan is complete.
+        covered = {
+            category
+            for action in actions
+            for category in action.covers_categories
+        }
+        for category in sorted(set(feedback or []) - covered):
+            actions.append(RemediationAction(
+                action=f"Collect domain evidence and prepare an owner-reviewed follow-up for the '{category}' finding.",
+                rationale=(
+                    "The plan critic identified an uncovered anomaly category. "
+                    "This follow-up preserves the issue for accountable investigation "
+                    "instead of guessing a financial data correction."
+                ),
+                risk="medium",
+                covers_categories=[category],
+            ))
         if not actions:
             actions.append(RemediationAction(
                 action="Continue monitoring and review the data contract.",
