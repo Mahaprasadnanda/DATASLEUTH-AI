@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from threading import RLock
-import os
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
-from config import QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_PATH, QDRANT_URL
+from config import QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_ENABLED, QDRANT_PATH, QDRANT_URL
 from datasleuth.models import Anomaly
 
 
@@ -96,7 +95,6 @@ class QdrantIncidentMemory:
 @lru_cache(maxsize=1)
 def get_incident_memory() -> QdrantIncidentMemory:
     """Reuse one client per process (important for serverless warm instances)."""
-    enabled = os.getenv("DATASLEUTH_QDRANT_ENABLED", "true").strip().lower()
-    if enabled not in {"1", "true", "yes"}:
+    if not QDRANT_ENABLED:
         raise RuntimeError("Qdrant incident memory is disabled by configuration.")
     return QdrantIncidentMemory()
