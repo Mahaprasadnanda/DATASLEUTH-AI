@@ -1,4 +1,4 @@
-"""Specialised agents: investigation, lineage impact and remediation planning."""
+"""Specialised agents: deterministic analysis, impact mapping and safe planning."""
 from collections import defaultdict, deque
 from typing import Any
 import pandas as pd
@@ -6,7 +6,7 @@ from datasleuth.models import Anomaly, Hypothesis, ImpactAsset, RemediationActio
 
 
 class RootCauseAgent:
-    """Build ranked, evidence-backed hypotheses from deterministic signals."""
+    """Build baseline, evidence-backed hypotheses from deterministic signals."""
 
     def investigate(self, anomalies: list[Anomaly], logs: pd.DataFrame | None = None) -> list[Hypothesis]:
         hypotheses: list[Hypothesis] = []
@@ -98,9 +98,9 @@ class BusinessImpactAgent:
 
 
 class ResolutionAgent:
-    """Suggest conservative actions; never performs writes against source systems."""
+    """Plan conservative remediation actions; never writes to a source system."""
 
-    def recommend(self, anomalies: list[Anomaly]) -> list[RemediationAction]:
+    def recommend(self, anomalies: list[Anomaly], feedback: list[str] | None = None) -> list[RemediationAction]:
         actions: list[RemediationAction] = []
         categories = {a.category for a in anomalies}
         if "volume" in categories:
@@ -108,28 +108,29 @@ class ResolutionAgent:
                 action="Quarantine the affected batch and compare source read/write counts.",
                 rationale="Prevents an incomplete batch from silently flowing into downstream reports.",
                 sql_preview="-- Review only; do not execute on production\nSELECT batch_id, COUNT(*) AS row_count FROM transactions GROUP BY batch_id ORDER BY batch_id;",
-                risk="high",
+                risk="high", covers_categories=["volume"],
             ))
         if "uniqueness" in categories:
             actions.append(RemediationAction(
                 action="Profile duplicate transaction identifiers and reconcile against source event IDs.",
                 rationale="Establishes whether duplicates are retries or legitimate multi-leg transactions before deduplication.",
                 sql_preview="-- Review duplicate keys; preserve source data\nSELECT transaction_id, COUNT(*) AS occurrences FROM transactions GROUP BY transaction_id HAVING COUNT(*) > 1;",
-                risk="high",
+                risk="high", covers_categories=["uniqueness"],
             ))
-        if "completeness" in categories or "schema" in categories:
+        missing_categories = sorted(categories.intersection({"completeness", "schema"}))
+        if missing_categories:
             actions.append(RemediationAction(
                 action="Compare source and target schemas; inspect null-producing transformation steps.",
                 rationale="Repairs the mapping or contract rather than filling missing financial values with guesses.",
                 sql_preview="-- Inspect missing amounts; never impute financial values blindly\nSELECT COUNT(*) AS missing_amounts FROM transactions WHERE amount IS NULL;",
-                risk="medium",
+                risk="medium", covers_categories=missing_categories,
             ))
         if "validity" in categories:
             actions.append(RemediationAction(
                 action="Review negative amounts with the transaction/reversal business rule owner.",
                 rationale="Negative values may represent valid reversals and must not be deleted or coerced without domain confirmation.",
                 sql_preview="SELECT transaction_id, amount, transaction_type, status FROM transactions WHERE amount < 0;",
-                risk="high",
+                risk="high", covers_categories=["validity"],
             ))
         if not actions:
             actions.append(RemediationAction(
