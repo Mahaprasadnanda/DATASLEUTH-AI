@@ -14,7 +14,7 @@ COPY requirements.txt pyproject.toml README.md ./
 RUN python -m pip install --upgrade pip \
     && python -m pip install -r requirements.txt
 
-COPY config.py ./
+COPY api.py config.py ./
 COPY datasleuth ./datasleuth
 RUN python -m pip install --no-deps .
 
