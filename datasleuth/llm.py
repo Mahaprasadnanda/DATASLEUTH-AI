@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import json
 
 from datasleuth.memory import QdrantIncidentMemory, get_incident_memory
 from datasleuth.models import Anomaly, Hypothesis
@@ -79,7 +80,7 @@ def suggest_hypotheses(
         )
         agent = get_root_cause_agent(model_name)
         result = agent.run_sync(
-            str(payload),
+            json.dumps(payload, ensure_ascii=False),
             deps=InvestigationDependencies(
                 evidence_catalogue=catalogue,
                 memory=selected_memory,
