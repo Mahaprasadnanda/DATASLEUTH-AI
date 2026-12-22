@@ -43,3 +43,18 @@ def test_vercel_frontend_origin_is_allowed_by_cors():
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "https://datasleuth-ai-ten.vercel.app"
+
+
+def test_vercel_preview_origin_is_allowed_by_cors():
+    client = TestClient(app)
+    origin = "https://datasleuth-otiml1spt-mahaprasad-nandas-projects.vercel.app"
+    response = client.options(
+        "/health",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
