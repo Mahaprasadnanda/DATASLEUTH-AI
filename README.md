@@ -2,222 +2,262 @@
 ### Autonomous Financial Data Investigation & Resolution Agent
 **Detect. Investigate. Explain. Resolve.**
 
-DATASLEUTH AI is a portfolio-ready prototype for investigating data-quality incidents in financial data pipelines. It combines deterministic data-quality checks, a LangGraph-orchestrated specialist-agent workflow, evidence-backed root-cause hypotheses, downstream impact analysis, and guarded remediation recommendations.
+DATASLEUTH AI is an evidence-led financial data incident investigation prototype. It detects data-quality anomalies, investigates possible causes, maps downstream exposure, recommends safe remediation, and records human approval.
 
-> **Important:** This is a synthetic-data demonstration, not a production banking platform. It does not connect to real banking systems, make credit decisions, or execute repairs against production data. Remediation is a review-only recommendation and requires a human approval record.
+The project now uses a **React + TypeScript dashboard**, a **FastAPI backend**, and **LangGraph** to orchestrate the specialist agents. It is configured for a single Vercel project using separate frontend and backend services.
 
-## 1. The problem
+> **Demo safety:** All default data is synthetic. DATASLEUTH does not connect to production banking systems, execute its SQL snippets, or make credit decisions. Never upload confidential customer or account information.
 
-Financial institutions consume data from transaction processors, digital channels, customer platforms, lending systems, and external partners. An upstream issue can propagate into curated tables, reports, dashboards, and machine-learning features.
+## Product overview
 
-Traditional quality alerts may indicate that a metric breached a threshold, but an engineer still needs to investigate:
+A financial data pipeline can fail silently or partially. A batch may be incomplete, a source schema may change, duplicate transaction identifiers may appear, or required fields may become null. A basic alert identifies a symptom; a data engineer still needs to investigate the cause and downstream consequences.
 
-- What exactly changed?
-- Which upstream pipeline or dataset is a plausible cause?
-- What evidence supports each explanation?
-- Which downstream reports or models may be affected?
-- What should the engineering team check before repairing the issue?
+DATASLEUTH is designed to shorten that investigation:
 
-DATASLEUTH turns those questions into a repeatable, evidence-led investigation workflow.
+1. **Detect** schema, completeness, uniqueness, validity, and batch-volume anomalies.
+2. **Investigate** evidence in the dataset and pipeline logs to rank possible root causes.
+3. **Assess impact** by traversing upstream/downstream asset lineage.
+4. **Recommend** safe next steps and generate SQL review snippets.
+5. **Validate** in read-only mode and record a human approval decision.
 
-## 2. What the system does
+Measured anomalies are observations. Root causes are hypotheses that require engineering verification. Confidence values are heuristic ranking scores, not calibrated probabilities.
 
-Given transaction, customer, loan, pipeline-log, and lineage datasets, DATASLEUTH:
-
-1. Checks schema, completeness, uniqueness, validity, and batch volume.
-2. Detects anomalies using explicit, configurable rules.
-3. Investigates the findings against pipeline logs and produces ranked root-cause hypotheses.
-4. Optionally asks an LLM for additional hypotheses, but accepts only evidence references that were present in the supplied evidence catalogue.
-5. Traverses data lineage to identify downstream assets that may be affected.
-6. Recommends conservative remediation actions and produces SQL review snippets.
-7. Runs a read-only validation preview on copies of the input data.
-8. Persists incident details and human approval records in SQLite.
-
-**Important distinction:** measured anomalies are observations; root causes are hypotheses. Confidence scores are heuristic prioritisation values, not calibrated probabilities.
-
-## 3. Architecture
+## Architecture
 
 ```text
-Synthetic / User-provided CSVs
-            |
-            v
-     LangGraph Workflow
-            |
-            v
-   [1] Detection Agent
-       - schema checks
-       - null / duplicate checks
-       - validity and volume checks
-            |
-            v
-   [2] Root-Cause Investigation Agent
-       - correlate anomaly signals and pipeline logs
-       - rank deterministic hypotheses
-       - optional evidence-grounded LLM suggestions
-            |
-            v
-   [3] Business-Impact Agent
-       - traverse upstream/downstream lineage
-       - list affected data assets, reports and model features
-            |
-            v
-   [4] Resolution Agent
-       - recommend safe next steps
-       - generate SQL review snippets
-            |
-            v
-   [5] Validation Agent
-       - run a read-only preview on copies
-            |
-            v
-      Incident + SQLite
-            |
-       Streamlit UI / FastAPI
-            |
-     Human approval record
+                 React + TypeScript UI
+                         |
+                    /api/* routes
+                         |
+                      FastAPI
+                         |
+                  LangGraph workflow
+                         |
+       +-----------------+-----------------+
+       |                 |                 |
+       v                 v                 v
+  Detection Agent  Root-Cause Agent  Business-Impact Agent
+       |                 |                 |
+       +-----------------+-----------------+
+                         |
+                         v
+                 Resolution Agent
+                         |
+                         v
+                 Validation Agent
+                  (read-only preview)
+                         |
+                         v
+             Incident Store + Approval Log
+                 SQLite / PostgreSQL
+
+Optional: Groq LLM adds evidence-referenced hypotheses.
+It does not execute SQL or modify source data.
 ```
 
-### Why LangGraph?
+### Specialist agents
 
-LangGraph provides the shared workflow state and explicit node-to-node orchestration. Each specialist node receives the investigation state and returns its findings for the next node. This makes the sequence inspectable and extendable (for example, later adding conditional re-investigation, durable checkpoints, or a human review interrupt).
-
-The current MVP intentionally uses a deterministic investigation baseline. The optional LLM adds hypotheses; it does not control production systems or replace the deterministic checks.
-
-## 4. Agent responsibilities
-
-| Agent | Responsibility | Output |
+| Agent | Purpose | Result |
 |---|---|---|
-| Detection Agent | Evaluate schema, completeness, uniqueness, validity, and batch volume | Anomaly records |
-| Root-Cause Agent | Correlate anomalies with pipeline-log clues | Ranked, evidence-backed hypotheses |
-| Business-Impact Agent | Traverse the lineage graph from affected source assets | Downstream impact list |
-| Resolution Agent | Recommend safe engineering actions | Remediation plan and SQL preview |
-| Validation Agent | Inspect a copy of the data without changing source frames | Read-only validation result |
-| Orchestrator | Coordinate agents and maintain shared state | Complete investigation |
+| Detection Agent | Runs deterministic data-quality checks | Anomaly records and severity |
+| Root-Cause Agent | Correlates anomalies with pipeline log clues | Ranked hypotheses and evidence |
+| Business-Impact Agent | Traverses the asset-lineage graph | Downstream tables, dashboards and model features |
+| Resolution Agent | Proposes conservative engineering actions | Remediation plan and SQL preview |
+| Validation Agent | Runs checks on a copy of the input data | Read-only validation report |
+| LangGraph Orchestrator | Coordinates agents through shared workflow state | Complete investigation |
 
-## 5. Technology stack
+## Technology stack
 
 | Layer | Technology |
 |---|---|
-| Language | Python 3.11+ |
+| Frontend | React, TypeScript, Vite |
+| UI components / charts | Lucide React, Recharts |
+| Backend | FastAPI, Pydantic |
 | Agent orchestration | LangGraph |
-| Optional LLM reasoning | Groq API (OpenAI-compatible chat completions) |
-| Data processing | Pandas, NumPy |
-| Data-quality logic | Custom, testable Python rules |
-| Persistence | SQLite |
-| API | FastAPI |
-| Dashboard | Streamlit |
-| Testing | Pytest |
+| Optional LLM reasoning | Groq API |
+| Data analysis | Pandas, NumPy |
+| Local persistence | SQLite |
+| Hosted persistence | PostgreSQL (Neon / Supabase compatible) |
+| Testing | Pytest + TypeScript/Vite build |
+| Deployment | Vercel Services |
 
-The LLM integration is optional. The application runs without an API key.
-
-## 6. Repository structure
+## Repository structure
 
 ```text
 DATASLEUTH-AI/
-├── app.py
-├── api.py
-├── config.py
-├── requirements.txt
+├── api.py                         # FastAPI application and /api aliases
+├── config.py                      # Environment-based configuration
+├── requirements.txt                # Python dependencies
+├── pyproject.toml                  # Python package metadata
+├── vercel.json                     # React + FastAPI Vercel services and routing
 ├── .env.example
-├── data/
-│   └── README.md
+├── frontend/
+│   ├── package.json
+│   ├── index.html
+│   ├── vite.config.ts
+│   └── src/
+│       ├── App.tsx                 # React dashboard and investigation views
+│       ├── api.ts                  # Typed API client
+│       ├── types.ts
+│       ├── main.tsx
+│       └── styles.css
 ├── datasleuth/
-│   ├── __init__.py
 │   ├── agents.py
-│   ├── database.py
+│   ├── database.py                 # SQLite / PostgreSQL store
 │   ├── demo_data.py
 │   ├── llm.py
 │   ├── models.py
 │   ├── pipeline.py
 │   ├── rules.py
-│   └── workflow.py
+│   └── workflow.py                 # LangGraph graph
 └── tests/
-    ├── conftest.py
     ├── test_agents.py
     ├── test_pipeline.py
     ├── test_rules.py
     └── test_workflow.py
 ```
 
-## 7. Quick start — Windows PowerShell
+## Run locally on Windows
 
-### Step 1: Clone the repository
+### 1. Clone the repository
 
 ```powershell
 git clone https://github.com/Mahaprasadnanda/DATASLEUTH-AI.git
 cd DATASLEUTH-AI
 ```
 
-### Step 2: Create and activate a virtual environment
+### 2. Create the Python environment
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-```
-
-If PowerShell blocks activation, run this in the same terminal:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
-
-### Step 3: Install dependencies
-
-```powershell
 pip install -r requirements.txt
-```
-
-### Step 4: Create your environment file
-
-```powershell
 Copy-Item .env.example .env
 ```
 
-The project runs with the default configuration. LLM reasoning is disabled until you explicitly configure it.
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` and activate again.
 
-### Step 5: Generate the synthetic financial datasets
+### 3. Generate synthetic financial datasets
 
 ```powershell
 python -m datasleuth.demo_data
 ```
 
-This creates CSV files under `data/demo/` with deterministic, intentionally injected data-quality issues.
+This writes deterministic demo CSVs under `data/demo/`. The generated sample deliberately includes duplicate transaction IDs, null amounts, negative amounts that require business interpretation, and a low-volume latest batch.
 
-### Step 6: Start the dashboard
+### 4. Start FastAPI
 
-```powershell
-streamlit run app.py
-```
-
-Open the local URL printed in the terminal (usually http://localhost:8501).
-
-### Step 7: Start the API (optional)
-
-Open another terminal, activate the same virtual environment, and run:
+Open Terminal 1:
 
 ```powershell
-uvicorn api:app --reload
+.\.venv\Scripts\Activate.ps1
+uvicorn api:app --reload --port 8000
 ```
 
-- API base: http://127.0.0.1:8000
-- Interactive Swagger docs: http://127.0.0.1:8000/docs
-- Health check: http://127.0.0.1:8000/health
+FastAPI is available at `http://127.0.0.1:8000`; Swagger documentation is at `http://127.0.0.1:8000/docs`.
 
-### Step 8: Run tests
+### 5. Start the React frontend
+
+Open Terminal 2:
 
 ```powershell
-pytest -q
+cd frontend
+npm install
+Copy-Item .env.example .env.local
+npm run dev
 ```
 
-## 8. Optional LLM setup (Groq)
+Open `http://localhost:5173`. Vite proxies `/api/*` to the local FastAPI server at `http://127.0.0.1:8000`.
 
-The deterministic workflow is the default and does not need an API key. To enable additional LLM-generated hypotheses:
+### 6. Run the tests and build
 
-1. Obtain a Groq API key from the Groq developer console.
-2. Open `.env`.
-3. Set the following values:
+From the repository root:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pytest -q
+cd frontend
+npm run build
+```
+
+## Deploy React + FastAPI together on Vercel
+
+This repository includes a `vercel.json` using **Vercel Services**. Vercel Services lets one project deploy independently built frontend and backend services behind one public domain. It is currently documented as a beta feature; the Vercel project must use the Services framework preset. See the [Vercel Services guide](https://vercel.com/kb/guide/vercel-services) and [configuration reference](https://vercel.com/docs/services/config-reference).
+
+### 1. Import the GitHub repository
+
+1. Open [Vercel New Project](https://vercel.com/new).
+2. Import `Mahaprasadnanda/DATASLEUTH-AI`.
+3. Use the repository root as the project root.
+4. Select the **Services** framework preset if Vercel does not detect it automatically.
+5. Keep the committed `vercel.json`; it defines the Vite frontend service, FastAPI backend service, and public rewrites.
+
+The Vercel service configuration is:
+
+- Frontend root: `frontend/` (Vite).
+- Backend root: repository root (FastAPI entry point `api:app`).
+- `/api/*` requests are routed to FastAPI.
+- Other paths are routed to the React frontend.
+- `/docs`, `/openapi.json`, and `/redoc` are routed to FastAPI.
+
+Both services share the same deployment domain, so the browser can call `/api` without cross-origin configuration.
+
+### 2. Add Vercel environment variables
+
+Open **Project → Settings → Environment Variables**. Add the variables for Production, Preview, and Development as appropriate.
+
+| Variable | Example / value | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api` | Public API path used by React |
+| `GROQ_API_KEY` | Your Groq key | Private LLM credential |
+| `DATASLEUTH_LLM_ENABLED` | `true` | Enables optional Groq hypotheses |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model identifier |
+| `DATABASE_URL` | PostgreSQL connection URL | Persistent hosted incident history |
+| `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Writable temporary demo-data directory |
+| `DATASLEUTH_DB_PATH` | `/tmp/datasleuth.db` | Temporary SQLite fallback only |
+
+**Secret handling:** Do not prefix `GROQ_API_KEY` with `VITE_`. Vite-prefixed variables are embedded into browser-delivered frontend code and are not secret. The Groq key must remain a backend environment variable.
+
+The app works without a Groq key; leave `DATASLEUTH_LLM_ENABLED=false` until the secret is configured.
+
+### 3. Configure durable database storage
+
+For local development, DATASLEUTH uses SQLite. Vercel Functions have an ephemeral filesystem; a SQLite file written by one function instance is not a reliable shared database and may disappear when that instance stops. For durable hosted incident history, create a PostgreSQL database (for example, Neon or Supabase) and set its connection string as `DATABASE_URL` in Vercel.
+
+The application automatically uses PostgreSQL when `DATABASE_URL` is a `postgres://` or `postgresql://` URL. If it is absent, the hosted demo falls back to SQLite under `/tmp`, which is temporary and must not be treated as persistent storage.
+
+See [Vercel Function filesystem guidance](https://vercel.com/docs/functions/runtimes#file-system-support).
+
+### 4. Deploy and verify
+
+After deployment:
+
+- Open the Vercel deployment URL for the React dashboard.
+- Open `/api/health` to verify FastAPI returns `{"status":"healthy"}`.
+- Open `/docs` to inspect the API.
+- Run an investigation from the dashboard.
+- Verify anomaly findings, root-cause evidence, downstream lineage, validation, and approval.
+- Check Vercel Function logs if an API call fails.
+
+When changing environment variables, redeploy so the frontend build and backend functions receive the updated values.
+
+## API reference
+
+The existing unprefixed FastAPI paths remain available locally. Matching `/api` aliases are added for the React/Vercel deployment.
+
+| Method | Local path | React / Vercel path | Description |
+|---|---|---|---|
+| GET | `/health` | `/api/health` | API health |
+| POST | `/investigations/run` | `/api/investigations/run` | Start an investigation |
+| GET | `/incidents` | `/api/incidents` | List saved incidents |
+| GET | `/incidents/{id}` | `/api/incidents/{id}` | Retrieve one incident |
+| POST | `/incidents/{id}/validate` | `/api/incidents/{id}/validate` | Read-only validation preview |
+| POST | `/incidents/{id}/approve` | `/api/incidents/{id}/approve` | Record a human approval |
+
+## Optional Groq integration
+
+The deterministic workflow is fully functional without an LLM API key. To enable additional evidence-grounded root-cause hypotheses locally, add the following to `.env`:
 
 ```dotenv
 DATASLEUTH_LLM_ENABLED=true
@@ -225,110 +265,27 @@ GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
-4. Restart Streamlit or the API process.
+For Vercel, configure the same values in Project Environment Variables. The LLM receives anomaly summaries and pipeline-log messages, not raw transaction rows. Suggestions without valid references to the supplied evidence catalogue are discarded. If the provider is unavailable, the deterministic investigation continues.
 
-The LLM receives aggregate anomaly descriptions and pipeline error messages, not raw transaction rows. Its output is treated as untrusted: hypotheses without references to supplied evidence are discarded. If the API is unavailable or returns invalid output, the deterministic investigation still completes.
+Never send real customer, card, account, loan, or other confidential financial data to an external model.
 
-Never send confidential or personally identifiable financial information to an external model.
+## Important implementation notes
 
-## 9. Demo walkthrough
+- **Agentic workflow:** LangGraph coordinates explicit specialist nodes over shared state.
+- **Evidence grounding:** deterministic checks are the source of measured findings. LLM suggestions are additive and non-authoritative.
+- **Human-in-the-loop:** approval records an accountable review decision; it does not execute SQL.
+- **Read-only validation:** previews operate on copies of loaded DataFrames.
+- **Serverless data files:** demo datasets are generated under `/tmp` on Vercel because deployed function filesystems are not general-purpose writable storage.
+- **Durable history:** use PostgreSQL through `DATABASE_URL`; SQLite is intended for local development and temporary demos.
 
-1. Launch Streamlit and select **Run investigation** in the sidebar.
-2. DATASLEUTH loads the reproducible synthetic datasets and invokes the LangGraph workflow.
-3. In **Anomalies**, inspect the severity, data-quality category, affected rows, and observed metric.
-4. In **Root cause analysis**, compare ranked hypotheses and supporting/unknown evidence.
-5. In **Business impact**, follow the lineage paths to downstream tables, dashboards, and model features.
-6. In **Remediation & approval**, inspect recommended next steps and SQL review snippets.
-7. Run the read-only validation preview.
-8. Enter an approver name and record approval. The action updates the local incident audit state only; it does not execute SQL or modify a source system.
+## Future enhancements
 
-### Expected seeded findings
-
-The generated transactions include duplicate transaction identifiers, a material number of missing amounts, negative amounts requiring business interpretation, and a deliberately reduced latest batch. Pipeline metadata also includes a schema-mapping warning. Exact row counts can vary slightly with the generated date distribution.
-
-## 10. Input data contracts
-
-The demo generator creates five CSV files:
-
-| File | Important fields | Purpose |
-|---|---|---|
-| `transactions.csv` | transaction_id, customer_id, amount, currency, transaction_type, status, event_time, source_system, batch_id | Transaction-level quality and volume checks |
-| `customers.csv` | customer_id, segment, country, created_at | Customer dimension |
-| `loans.csv` | loan_id, customer_id, principal, outstanding_balance, days_past_due, status | Loan portfolio sample |
-| `pipeline_logs.csv` | run_id, pipeline_name, batch_id, status, records_read, records_written, error_message, run_time | Pipeline investigation evidence |
-| `asset_lineage.csv` | upstream_asset, downstream_asset, asset_type | Downstream impact graph |
-
-All default records are synthetic and are not associated with a real financial institution or customer.
-
-### Using your own CSVs
-
-For a local experiment, place files with the same names and compatible column contracts in the configured data directory (`DATASLEUTH_DATA_DIR`). The demo generator runs only when required files are missing. Review the schema and privacy implications before using non-synthetic datasets.
-
-## 11. API reference
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Service metadata |
-| GET | `/health` | Health check |
-| POST | `/investigations/run` | Run and persist an investigation |
-| GET | `/incidents` | List recent incidents |
-| GET | `/incidents/{incident_id}` | Retrieve one incident |
-| POST | `/incidents/{incident_id}/validate` | Run read-only validation preview |
-| POST | `/incidents/{incident_id}/approve` | Record approval with an approver name |
-
-Example API run:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/investigations/run
-```
-
-Example approval:
-
-```powershell
-$body = @{ approver = "Data Engineering Reviewer" } | ConvertTo-Json
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/incidents/INCIDENT_ID/approve" -ContentType "application/json" -Body $body
-```
-
-Replace `INCIDENT_ID` with an ID returned from the investigation endpoint.
-
-## 12. Configuration
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `DATASLEUTH_DB_PATH` | `datasleuth.db` | SQLite database path |
-| `DATASLEUTH_DATA_DIR` | `data/demo` | CSV input directory |
-| `DATASLEUTH_VOLUME_DROP_THRESHOLD` | `0.25` | Alert when latest batch volume drops by at least this fraction |
-| `DATASLEUTH_MISSING_THRESHOLD` | `0.05` | Alert when a required field's missing-value fraction reaches this level |
-| `DATASLEUTH_LLM_ENABLED` | `false` | Enable optional Groq hypothesis suggestions |
-| `GROQ_API_KEY` | empty | API key for optional LLM reasoning |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
-| `DATASLEUTH_LOG_LEVEL` | `INFO` | Reserved application log-level setting |
-
-## 13. Design decisions and limitations
-
-- **Evidence before explanation:** rule-based checks establish what was observed; hypotheses must be verified by an engineer.
-- **LLM as an assistant:** model suggestions are optional, constrained to supplied evidence references, and never allowed to execute actions.
-- **Human approval:** approval is recorded for audit demonstration. It is not an execution permission for a production database.
-- **No automatic data correction:** the SQL statements are review snippets, not executable remediation jobs.
-- **Simple lineage:** the MVP uses a small CSV-backed graph; real deployments need lineage collected from orchestrators and warehouses.
-- **Heuristic confidence:** confidence values prioritise investigation and are not statistical probabilities.
-- **Impact counts can overlap:** summed anomaly row counts are not unique affected transactions or customers.
-
-## 14. Future enhancements
-
-Potential next iterations:
-
-- Add LangGraph conditional routing, checkpointing, and a human-review interrupt.
-- Integrate warehouse adapters (PostgreSQL, Snowflake, BigQuery, or Databricks) with read-only credentials.
-- Ingest lineage from OpenLineage.
-- Add Great Expectations or Soda data contracts.
-- Build time-aware baselines by source, product, weekday, or region.
-- Add role-based access, authentication, immutable audit events, and deployment hardening.
-- Add a staging-only repair adapter with transaction rollback and explicit approval.
-
-## 15. Safety
-
-This project is a learning and demonstration prototype. Do not connect it to production banking systems, paste credentials into source files, or upload real account, payment-card, customer, loan, or other confidential financial data. Use synthetic or properly anonymised data. Review every generated recommendation manually.
+- OpenLineage or warehouse-native lineage ingestion.
+- Versioned data contracts with Great Expectations or Soda.
+- Time-aware anomaly baselines by source, product, region, and weekday.
+- Role-based access control and immutable audit events.
+- Conditional LangGraph re-investigation and checkpointing.
+- Staging-only remediation adapters with transaction rollback and mandatory approval.
 
 ## License
 
