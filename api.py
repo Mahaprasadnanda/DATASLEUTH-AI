@@ -1,19 +1,42 @@
 """FastAPI interface for DATASLEUTH AI.
 
 The original routes remain available for local API use. /api-prefixed aliases
-are exposed for the React frontend when both services share a Vercel deployment.
-
-Keep module import lightweight: Vercel must be able to invoke /health without
-loading the Pandas/LangGraph/PydanticAI investigation stack. Heavy application
-modules are imported inside the endpoints that actually need them.
+are exposed for the React frontend. Heavy investigation modules are imported
+inside endpoints so a health probe does not initialize the agent stack.
 """
+import os
+
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 app = FastAPI(
     title="DATASLEUTH AI API",
     version="0.2.0",
     description="Evidence-based financial data incident investigation prototype.",
+)
+
+# Vercel frontend origins are listed explicitly. Add custom/preview domains in
+# Render with DATASLEUTH_CORS_ORIGINS as a comma-separated list of origins.
+_default_origins = [
+    "https://datasleuth-ai-ten.vercel.app",
+    "https://datasleuth-ai-gamma.vercel.app",
+    "http://localhost:5173",
+    "http://localhost:3000",
+]
+_extra_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("DATASLEUTH_CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+_allowed_origins = list(dict.fromkeys(_default_origins + _extra_origins))
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -77,8 +100,7 @@ def approve(incident_id: str, request: ApprovalRequest):
     return incident.model_dump(mode="json")
 
 
-# Same API contract under /api for the React/Vercel service routing.
-# Original non-prefixed endpoints remain intact for local development and Swagger.
+# Same API contract under /api for local reverse proxies and split hosting.
 app.add_api_route("/api", root, methods=["GET"], include_in_schema=False)
 app.add_api_route("/api/health", health, methods=["GET"], include_in_schema=False)
 app.add_api_route("/api/investigations/run", run, methods=["POST"], include_in_schema=False)
