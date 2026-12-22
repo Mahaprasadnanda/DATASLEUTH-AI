@@ -318,3 +318,182 @@ h1,h2,h3,h4,p { margin-top: 0; }
   .trace-step-copy > div { gap: 4px; flex-direction: column; }
   .trace-footer { gap: 8px 13px; }
 }
+
+
+/* -------------------------------------------------------------------------- */
+/* Readability pass: stronger type scale, clearer contrast and calmer spacing */
+/* -------------------------------------------------------------------------- */
+:root {
+  --muted: #68778a;
+}
+
+body {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* Brand and workspace navigation */
+.brand-name { font-size: 18px; }
+.brand-name span { font-size: 12px; }
+.brand-caption { font-size: 9px; }
+.workspace-avatar { font-size: 11px; }
+.workspace-copy strong { font-size: 12px; }
+.workspace-copy span { font-size: 11px; }
+.nav-label { font-size: 10px; }
+.nav-item { font-size: 13px; padding: 11px 12px; }
+.nav-count { font-size: 10px; }
+.recent-text strong { font-size: 11px; max-width: 180px; }
+.recent-text small,
+.recent-empty { font-size: 10px; }
+.sidebar-status { font-size: 11px; }
+.status-version { font-size: 10px; }
+.profile-row strong { font-size: 11px; }
+.profile-row span { font-size: 10px; }
+
+/* Header and page titles */
+.breadcrumb { font-size: 11px; }
+.breadcrumb strong { font-size: 12px; }
+.connection-chip,
+.topbar-date { font-size: 11px; }
+.page-content { padding-top: 36px; }
+.eyebrow { font-size: 10px; letter-spacing: 1.25px; }
+.page-title-row h1 { font-size: 29px; line-height: 1.2; }
+.page-title-row p,
+.section-heading p { color: #68778a; font-size: 14px; line-height: 1.6; }
+.section-heading h2 { font-size: 27px; line-height: 1.2; }
+.button { font-size: 12px; padding: 11px 16px; }
+
+/* Current investigation strip and severity labels */
+.active-indicator { font-size: 9px; }
+.active-incident-name { font-size: 13px; }
+.active-incident-meta { font-size: 11px; }
+.mono-id { font-size: 11px !important; }
+.severity-pill { font-size: 10px; }
+
+/* Dashboard metrics */
+.metric-card { padding: 19px 19px 17px; min-height: 140px; }
+.metric-icon { width: 35px; height: 35px; }
+.metric-label { color: #647488; font-size: 12px; }
+.metric-value { font-size: 29px; line-height: 1.2; }
+.metric-note { color: #718095; font-size: 11px; line-height: 1.45; }
+
+/* Panels, chart labels, and tables */
+.category-panel,
+.severity-panel,
+.findings-panel,
+.agent-trace-panel { padding: 20px 21px 16px; }
+.panel-heading h3,
+.settings-heading h3 { font-size: 14px; }
+.panel-heading p,
+.settings-heading p { color: #718095; font-size: 11px; line-height: 1.5; }
+.chart-empty { font-size: 13px; }
+.chart-footer { color: #68778a; font-size: 11px; }
+.severity-row-label > strong { font-size: 12px; }
+.severity-note { color: #5f6f82; font-size: 11px; line-height: 1.6; }
+.text-button { font-size: 12px; }
+.data-table th { font-size: 10px; letter-spacing: .8px; }
+.data-table td { color: #526277; font-size: 12px; padding: 14px 10px; }
+.data-table td strong { font-size: 12px; }
+.data-table td small { color: #718095; font-size: 10px; }
+.dataset-tag { font-size: 10px; }
+.numeric { font-size: 11px !important; }
+.no-findings { font-size: 13px; }
+
+/* Investigation, lineage, and remediation details */
+.empty-state h2 { font-size: 22px; }
+.empty-state p { color: #68778a; font-size: 13px; line-height: 1.75; }
+.blank-panel strong { font-size: 14px; }
+.blank-panel span { color: #718095; font-size: 12px; }
+.result-count { color: #68778a; font-size: 11px; }
+.search-field input { font-size: 12px; }
+.state-pill { font-size: 10px; }
+.context-banner strong { font-size: 13px; }
+.context-banner span { font-size: 11px; line-height: 1.5; }
+.hypothesis-title h3,
+.remediation-title h3 { font-size: 14px; }
+.hypothesis-title span { font-size: 10px; }
+.confidence-score span { color: #718095; font-size: 10px; }
+.hypothesis-description { color: #526277; font-size: 13px; line-height: 1.75; }
+.evidence-columns h4 { font-size: 10px; }
+.evidence-item { color: #526277; font-size: 12px; line-height: 1.7; }
+.evidence-muted { color: #718095; font-size: 11px; }
+.lineage-summary > div > span:last-child { color: #68778a; font-size: 11px; }
+.lineage-asset-copy strong { font-size: 11px; }
+.lineage-asset-copy span { color: #68778a; font-size: 10px; }
+.lineage-row-count { font-size: 11px; }
+.lineage-row-count small { font-size: 10px; }
+.lineage-footnote { color: #78694f; font-size: 11px; line-height: 1.55; }
+.remediation-title span { color: #5f6f82; font-size: 12px; }
+.risk-pill { font-size: 9px; }
+.sql-block > div { font-size: 10px; }
+.sql-block > div span { font-size: 9px; }
+.sql-block pre { font-size: 11px; }
+
+/* Validation, approval, and settings */
+.muted-paragraph { color: #5f6f82; font-size: 12px; line-height: 1.7; }
+.validation-success { font-size: 12px; }
+.validation-stats { font-size: 11px; }
+.validation-result details,
+.validation-result pre { font-size: 11px; }
+.field-label { color: #5f6f82; font-size: 11px; }
+.text-input { font-size: 13px; padding: 11px 12px; }
+.approval-footnote { color: #68778a; font-size: 10px; }
+.approved-state strong { font-size: 13px; }
+.approved-state span,
+.approved-state small { color: #68778a; font-size: 11px; }
+.setting-row { color: #5f6f82; font-size: 11px; }
+.setting-row strong { color: #3e5065; font-size: 11px; }
+.setting-row code,
+.env-row code { font-size: 10px; }
+.settings-note { color: #5f6f82; font-size: 11px; line-height: 1.65; }
+.env-row span { color: #68778a; font-size: 11px; }
+.page-footer { color: #718095; font-size: 10px; }
+.page-footer strong { font-size: 10px; }
+.error-banner { font-size: 12px; }
+
+/* Agent execution trace: make the workflow readable at a glance */
+.trace-counter { font-size: 10px; }
+.agent-trace-item { gap: 13px; padding: 13px 3px; }
+.trace-index { flex-basis: 29px; height: 29px; font-size: 10px; }
+.trace-step-copy strong { color: #2f4156; font-size: 12px; }
+.trace-step-copy span { color: #617287; font-size: 11px; }
+.trace-step-copy p { color: #617287; font-size: 11px; line-height: 1.65; }
+.trace-status { font-size: 9px; padding: 4px 8px; }
+.trace-step-meta small { color: #68778a; font-size: 10px; }
+.trace-footer { color: #617287; font-size: 11px; }
+.recharts-cartesian-axis-tick-value { font-size: 12px; }
+
+/* Compact screens: preserve the larger type without crowding the layout. */
+@media (max-width: 760px) {
+  .page-content { padding: 23px 16px 18px; }
+  .page-title-row h1,
+  .section-heading h2 { font-size: 24px; }
+  .page-title-row p,
+  .section-heading p { font-size: 13px; }
+  .nav-item { font-size: 14px; }
+  .recent-text strong { font-size: 12px; }
+  .recent-text small { font-size: 10px; }
+  .metric-card { padding: 15px; min-height: 128px; }
+  .metric-label { font-size: 12px; }
+  .metric-value { font-size: 25px; }
+  .metric-note { font-size: 10px; }
+  .panel-heading h3,
+  .settings-heading h3 { font-size: 14px; }
+  .panel-heading p,
+  .settings-heading p { font-size: 11px; }
+  .trace-step-copy strong { font-size: 12px; }
+  .trace-step-copy span,
+  .trace-step-copy p { font-size: 11px; }
+  .trace-step-meta small { font-size: 10px; }
+  .data-table td { font-size: 12px; }
+  .empty-state h2 { font-size: 21px; }
+  .empty-state p { font-size: 12px; }
+}
+
+@media (max-width: 400px) {
+  .page-content { padding-right: 12px; padding-left: 12px; }
+  .metric-card { padding: 12px; }
+  .metric-label { font-size: 11px; }
+  .metric-value { font-size: 23px; }
+  .metric-note { font-size: 10px; }
+}
