@@ -1,0 +1,98 @@
+"""Qdrant-backed semantic memory for recurring financial data incidents.
+
+Local development uses embedded Qdrant storage. Hosted deployments should set
+QDRANT_URL and QDRANT_API_KEY to use Qdrant Cloud or a managed Qdrant service.
+FastEmbed creates embeddings locally; raw financial rows are never stored.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from threading import RLock
+from typing import Any
+from uuid import NAMESPACE_URL, uuid5
+
+from config import QDRANT_API_KEY, QDRANT_COLLECTION, QDRANT_PATH, QDRANT_URL
+from datasleuth.models import Anomaly
+
+
+class QdrantIncidentMemory:
+    """Stores anomaly summaries and retrieves semantically similar prior findings."""
+
+    def __init__(self, client=None):
+        if client is not None:
+            self.client = client
+        else:
+            from qdrant_client import QdrantClient
+
+            if QDRANT_URL:
+                self.client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY or None)
+            else:
+                self.client = QdrantClient(path=str(QDRANT_PATH))
+        self.collection = QDRANT_COLLECTION
+        self._lock = RLock()
+
+    @staticmethod
+    def _document(anomaly: Anomaly) -> str:
+        evidence = " ".join(anomaly.evidence[:4])
+        return (
+            f"Financial data anomaly. Category: {anomaly.category}. "
+            f"Dataset: {anomaly.dataset}. Severity: {anomaly.severity.value}. "
+            f"Finding: {anomaly.title}. Description: {anomaly.description}. "
+            f"Metric: {anomaly.metric}. Observed: {anomaly.observed}. "
+            f"Expected: {anomaly.expected}. Evidence: {evidence}"
+        )
+
+    def remember_anomalies(self, anomalies: list[Anomaly], incident_id: str = "unassigned") -> int:
+        """Index compact anomaly evidence; never index raw transaction/customer records."""
+        if not anomalies:
+            return 0
+        documents = [self._document(item) for item in anomalies]
+        metadata = [
+            {
+                "incident_id": incident_id,
+                "anomaly_id": item.anomaly_id,
+                "category": item.category,
+                "dataset": item.dataset,
+                "severity": item.severity.value,
+                "metric": item.metric,
+            }
+            for item in anomalies
+        ]
+        ids = [
+            str(uuid5(NAMESPACE_URL, f"datasleuth:{incident_id}:{item.anomaly_id}"))
+            for item in anomalies
+        ]
+        with self._lock:
+            self.client.add(
+                collection_name=self.collection,
+                documents=documents,
+                metadata=metadata,
+                ids=ids,
+            )
+        return len(documents)
+
+    def search_similar(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
+        """Return prior anomaly summaries ordered by Qdrant similarity score."""
+        if not query.strip():
+            return []
+        with self._lock:
+            results = self.client.query(
+                collection_name=self.collection,
+                query_text=query,
+                limit=max(1, min(limit, 10)),
+            )
+        matches: list[dict[str, Any]] = []
+        for item in results:
+            matches.append({
+                "text": getattr(item, "document", None)
+                or (getattr(item, "metadata", None) or {}).get("document", ""),
+                "score": float(getattr(item, "score", 0.0) or 0.0),
+                "metadata": getattr(item, "metadata", None) or {},
+            })
+        return matches
+
+
+@lru_cache(maxsize=1)
+def get_incident_memory() -> QdrantIncidentMemory:
+    """Reuse one client per process (important for serverless warm instances)."""
+    return QdrantIncidentMemory()
