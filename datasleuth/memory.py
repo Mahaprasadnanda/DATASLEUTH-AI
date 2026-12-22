@@ -89,6 +89,11 @@ class QdrantIncidentMemory:
         if not query.strip():
             return []
         with self._lock:
+            # A brand-new Qdrant collection is created by the first memory write.
+            # Treat it as an empty memory, not as a failed retrieval.
+            collection_exists = getattr(self.client, "collection_exists", None)
+            if collection_exists is not None and not collection_exists(self.collection):
+                return []
             results = self.client.query(
                 collection_name=self.collection,
                 query_text=query,
