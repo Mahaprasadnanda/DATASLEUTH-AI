@@ -17,6 +17,16 @@ class Severity(str, Enum):
     CRITICAL = "critical"
 
 
+class AgentTraceStep(BaseModel):
+    step_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    agent: str
+    action: str
+    status: str = "completed"
+    details: str = ""
+    duration_ms: int = 0
+    created_at: datetime = Field(default_factory=utc_now)
+
+
 class Anomaly(BaseModel):
     anomaly_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     category: str
@@ -54,6 +64,7 @@ class RemediationAction(BaseModel):
     sql_preview: str | None = None
     risk: str = "medium"
     requires_approval: bool = True
+    covers_categories: list[str] = Field(default_factory=list)
 
 
 class Incident(BaseModel):
@@ -67,6 +78,8 @@ class Incident(BaseModel):
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     impacts: list[ImpactAsset] = Field(default_factory=list)
     remediation: list[RemediationAction] = Field(default_factory=list)
+    agent_trace: list[AgentTraceStep] = Field(default_factory=list)
+    plan_review: dict[str, Any] = Field(default_factory=dict)
     metrics: dict[str, Any] = Field(default_factory=dict)
     validation: dict[str, Any] | None = None
     approved_by: str | None = None
