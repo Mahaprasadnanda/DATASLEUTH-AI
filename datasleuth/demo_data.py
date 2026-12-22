@@ -10,7 +10,8 @@ def generate_demo_data(output_dir: Path = DATA_DIR, seed: int = 41) -> dict[str,
     output_dir.mkdir(parents=True, exist_ok=True)
     n = 1200
     dates = pd.date_range(end=pd.Timestamp.utcnow().normalize(), periods=14, freq="D")
-    day = rng.choice(dates, size=n, p=np.array([1 + (i == 13) * -0.45 for i in range(14)]) / sum([1 + (i == 13) * -0.45 for i in range(14)]))
+    weights = np.array([1.0] * 13 + [0.55], dtype=float)
+    day = rng.choice(dates, size=n, p=weights / weights.sum())
     tx = pd.DataFrame({
         "transaction_id": [f"TX{i:06d}" for i in range(n)],
         "customer_id": [f"C{v:05d}" for v in rng.integers(1, 350, n)],
@@ -23,10 +24,11 @@ def generate_demo_data(output_dir: Path = DATA_DIR, seed: int = 41) -> dict[str,
         "source_system": rng.choice(["core_banking", "mobile_app", "upi_gateway"], n),
         "batch_id": [f"B{d.strftime('%Y%m%d')}" for d in pd.to_datetime(day)],
     })
-    # Deliberate quality defects: duplicate IDs, null values, and impossible values.
+    # Deliberate quality defects for a repeatable demonstration.
     tx.loc[20:24, "transaction_id"] = tx.loc[10, "transaction_id"]
-    tx.loc[[31, 72, 91, 411, 612], "amount"] = np.nan
+    tx.loc[31:110, "amount"] = np.nan  # >5% of the sample after row-volume injection
     tx.loc[[44, 45], "amount"] = -125.0
+
     # Inject a low-volume latest batch while preserving enough records for analysis.
     last_batch = tx["batch_id"].max()
     last_mask = tx["batch_id"] == last_batch
@@ -52,7 +54,6 @@ def generate_demo_data(output_dir: Path = DATA_DIR, seed: int = 41) -> dict[str,
          "records_written": int((tx["batch_id"] == batch).sum()), "error_message": "", "run_time": str(pd.Timestamp.utcnow())}
         for i, batch in enumerate(sorted(tx["batch_id"].unique()), 1)
     ])
-    # A metadata clue for one batch; this remains a clue, not proof of root cause.
     if not logs.empty:
         logs.loc[logs.index[-1], "status"] = "warning"
         logs.loc[logs.index[-1], "records_written"] = max(0, int(logs.loc[logs.index[-1], "records_read"] * 0.65))
