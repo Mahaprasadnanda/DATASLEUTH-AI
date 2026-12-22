@@ -2,7 +2,8 @@ from datasleuth.demo_data import generate_demo_data
 from datasleuth.workflow import run_agent_workflow
 
 
-def test_langgraph_workflow_runs_all_agents(tmp_path):
+def test_langgraph_workflow_runs_all_agents(tmp_path, monkeypatch):
+    monkeypatch.setenv("DATASLEUTH_QDRANT_ENABLED", "false")
     datasets = generate_demo_data(tmp_path)
     state = run_agent_workflow(datasets, incident_id="test-incident")
 
