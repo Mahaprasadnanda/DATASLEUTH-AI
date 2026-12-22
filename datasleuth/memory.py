@@ -17,7 +17,7 @@ from datasleuth.models import Anomaly
 
 
 class QdrantIncidentMemory:
-    """Stores anomaly summaries and retrieves semantically similar prior findings."""
+    """Stores compact anomaly summaries and retrieves semantically similar findings."""
 
     def __init__(self, client=None):
         if client is not None:
@@ -26,11 +26,21 @@ class QdrantIncidentMemory:
             from qdrant_client import QdrantClient
 
             if QDRANT_URL:
-                self.client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY or None)
+                self.client = QdrantClient(
+                    url=QDRANT_URL,
+                    api_key=QDRANT_API_KEY or None,
+                    timeout=8,
+                )
             else:
                 self.client = QdrantClient(path=str(QDRANT_PATH))
         self.collection = QDRANT_COLLECTION
         self._lock = RLock()
+
+    def check_connection(self) -> bool:
+        """Check Qdrant API reachability without downloading the embedding model."""
+        with self._lock:
+            self.client.get_collections()
+        return True
 
     @staticmethod
     def _document(anomaly: Anomaly) -> str:
@@ -64,6 +74,8 @@ class QdrantIncidentMemory:
             for item in anomalies
         ]
         with self._lock:
+            # QdrantClient.add creates the collection on first use and uses FastEmbed
+            # to embed documents before uploading them to the remote/local Qdrant store.
             self.client.add(
                 collection_name=self.collection,
                 documents=documents,
@@ -93,15 +105,18 @@ class QdrantIncidentMemory:
         return matches
 
 
-@lru_cache(maxsize=1)
-def get_incident_memory() -> QdrantIncidentMemory:
-    """Reuse one client per process (important for serverless warm instances)."""
+def is_qdrant_enabled() -> bool:
     configured = os.getenv("DATASLEUTH_QDRANT_ENABLED")
-    enabled = (
+    return (
         configured.strip().lower() in {"1", "true", "yes"}
         if configured is not None
         else QDRANT_ENABLED
     )
-    if not enabled:
+
+
+@lru_cache(maxsize=1)
+def get_incident_memory() -> QdrantIncidentMemory:
+    """Reuse one client per process (important for long-running Render services)."""
+    if not is_qdrant_enabled():
         raise RuntimeError("Qdrant incident memory is disabled by configuration.")
     return QdrantIncidentMemory()
