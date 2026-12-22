@@ -16,7 +16,7 @@ from datasleuth.agents import (
     RootCauseAgent, BusinessImpactAgent, ResolutionAgent,
     validate_remediation_preview,
 )
-from datasleuth.llm import suggest_hypotheses
+from datasleuth.llm import suggest_hypotheses_with_status
 from datasleuth.memory import get_incident_memory
 from datasleuth.models import (
     AgentTraceStep, Anomaly, Hypothesis, ImpactAsset, RemediationAction,
@@ -30,6 +30,9 @@ class InvestigationState(TypedDict, total=False):
     anomalies: list[Anomaly]
     similar_incidents: list[dict[str, Any]]
     memory_status: str
+    memory_write_status: str
+    reasoning_status: str
+    reasoning_detail: str
     hypotheses: list[Hypothesis]
     impacts: list[ImpactAsset]
     remediation: list[RemediationAction]
@@ -127,22 +130,25 @@ def investigation_node(state: InvestigationState) -> dict:
     datasets = state["datasets"]
     anomalies = state.get("anomalies", [])
     baseline = RootCauseAgent().investigate(anomalies, datasets.get("pipeline_logs"))
-    ai_suggestions = suggest_hypotheses(
+    reasoning = suggest_hypotheses_with_status(
         anomalies,
         datasets.get("pipeline_logs"),
         similar_incidents=state.get("similar_incidents", []),
     )
     existing_titles = {item.title.casefold() for item in baseline}
-    baseline.extend(item for item in ai_suggestions if item.title.casefold() not in existing_titles)
-    llm_status = "PydanticAI suggestions added" if ai_suggestions else "deterministic hypotheses retained"
+    baseline.extend(
+        item for item in reasoning.hypotheses
+        if item.title.casefold() not in existing_titles
+    )
     return {
         "hypotheses": baseline,
+        "reasoning_status": reasoning.status,
+        "reasoning_detail": reasoning.detail,
         "agent_trace": _record(
             state, "Root-Cause Agent", "Reason with tools and evidence",
-            f"Returned {len(baseline)} hypothesis/hypotheses; {llm_status}. "
-            "Available read-only tools: exact evidence lookup and Qdrant incident search; "
-            "they are invoked only when the optional PydanticAI provider is enabled.",
+            f"Returned {len(baseline)} total hypothesis/hypotheses. {reasoning.detail}",
             started,
+            "degraded" if reasoning.status == "degraded" else "completed",
         ),
     }
 
@@ -249,6 +255,7 @@ def memory_write_node(state: InvestigationState) -> dict:
     anomalies = state.get("anomalies", [])
     if not anomalies:
         return {
+            "memory_write_status": "not_needed",
             "agent_trace": _record(
                 state, "Memory Write Agent", "Store investigation memory",
                 "No anomaly records to index.", started,
@@ -259,21 +266,26 @@ def memory_write_node(state: InvestigationState) -> dict:
             anomalies, incident_id=state.get("incident_id", "unassigned")
         )
         detail = f"Indexed {count} compact anomaly summary/summaries in Qdrant."
-        status = "completed"
+        status = "written"
+        trace_status = "completed"
     except RuntimeError as exc:
         if "disabled by configuration" in str(exc):
             detail = "Qdrant memory is disabled by configuration; no vector write was attempted."
-            status = "skipped"
+            status = "disabled"
+            trace_status = "skipped"
         else:
             detail = f"Could not write Qdrant memory ({type(exc).__name__}); incident result is still available."
             status = "degraded"
+            trace_status = "degraded"
     except Exception as exc:
         detail = f"Could not write Qdrant memory ({type(exc).__name__}); incident result is still available."
         status = "degraded"
+        trace_status = "degraded"
     return {
+        "memory_write_status": status,
         "agent_trace": _record(
             state, "Memory Write Agent", "Store investigation memory",
-            detail, started, status,
+            detail, started, trace_status,
         )
     }
 
