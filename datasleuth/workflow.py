@@ -3,6 +3,7 @@ from typing import TypedDict, Any
 import pandas as pd
 from langgraph.graph import StateGraph, START, END
 
+from config import VOLUME_DROP_THRESHOLD, MISSING_THRESHOLD
 from datasleuth.agents import (
     RootCauseAgent, BusinessImpactAgent, ResolutionAgent,
     validate_remediation_preview,
@@ -22,7 +23,11 @@ class InvestigationState(TypedDict, total=False):
 
 
 def detection_node(state: InvestigationState) -> dict:
-    return {"anomalies": detect_anomalies(state["datasets"])}
+    return {"anomalies": detect_anomalies(
+        state["datasets"],
+        volume_drop_threshold=VOLUME_DROP_THRESHOLD,
+        missing_threshold=MISSING_THRESHOLD,
+    )}
 
 
 def investigation_node(state: InvestigationState) -> dict:
