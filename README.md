@@ -2,228 +2,334 @@
 ### Autonomous Financial Data Investigation & Resolution Agent
 **Detect. Investigate. Explain. Resolve.**
 
-DATASLEUTH AI is an educational, portfolio-ready prototype for investigating data-quality incidents in financial data pipelines. It combines deterministic data-quality checks, anomaly detection, evidence-based root-cause hypotheses, downstream impact analysis, and guarded remediation recommendations.
+DATASLEUTH AI is a portfolio-ready prototype for investigating data-quality incidents in financial data pipelines. It combines deterministic data-quality checks, a LangGraph-orchestrated specialist-agent workflow, evidence-backed root-cause hypotheses, downstream impact analysis, and guarded remediation recommendations.
 
-> **Important:** This is a synthetic-data demonstration, not a production banking platform. It does not connect to real banking systems, make credit decisions, or execute repairs against production data. Any remediation is a preview that requires a human approval step.
+> **Important:** This is a synthetic-data demonstration, not a production banking platform. It does not connect to real banking systems, make credit decisions, or execute repairs against production data. Remediation is a review-only recommendation and requires a human approval record.
 
-## What it does
+## 1. The problem
 
-Given transaction, customer, loan, and pipeline-run datasets, DATASLEUTH:
+Financial institutions consume data from transaction processors, digital channels, customer platforms, lending systems, and external partners. An upstream issue can propagate into curated tables, reports, dashboards, and machine-learning features.
 
-1. Profiles the data and detects missing values, duplicates, invalid values, schema drift, and unusual volume changes.
-2. Investigates incidents against source metadata and pipeline logs.
-3. Produces ranked root-cause hypotheses with supporting and contradicting evidence.
-4. Maps affected downstream assets and estimates record-level exposure.
-5. Generates a proposed remediation plan and SQL preview.
-6. Validates the proposed change on a copy of the data and requires explicit human approval before marking it approved.
-7. Stores incidents and investigation history in SQLite.
+Traditional quality alerts may indicate that a metric breached a threshold, but an engineer still needs to investigate:
 
-The core investigation is deterministic and reproducible. An optional LLM explanation provider can turn structured findings into a concise narrative, but it is not allowed to create evidence or override computed results.
+- What exactly changed?
+- Which upstream pipeline or dataset is a plausible cause?
+- What evidence supports each explanation?
+- Which downstream reports or models may be affected?
+- What should the engineering team check before repairing the issue?
 
-## Architecture
+DATASLEUTH turns those questions into a repeatable, evidence-led investigation workflow.
+
+## 2. What the system does
+
+Given transaction, customer, loan, pipeline-log, and lineage datasets, DATASLEUTH:
+
+1. Checks schema, completeness, uniqueness, validity, and batch volume.
+2. Detects anomalies using explicit, configurable rules.
+3. Investigates the findings against pipeline logs and produces ranked root-cause hypotheses.
+4. Optionally asks an LLM for additional hypotheses, but accepts only evidence references that were present in the supplied evidence catalogue.
+5. Traverses data lineage to identify downstream assets that may be affected.
+6. Recommends conservative remediation actions and produces SQL review snippets.
+7. Runs a read-only validation preview on copies of the input data.
+8. Persists incident details and human approval records in SQLite.
+
+**Important distinction:** measured anomalies are observations; root causes are hypotheses. Confidence scores are heuristic prioritisation values, not calibrated probabilities.
+
+## 3. Architecture
 
 ```text
-CSV / Demo Data
-      |
-      v
-Data Profiler + Quality Rules
-      |
-      v
-Anomaly Detection Agent
-      |
-      v
-Root-Cause Investigation Agent <--- Pipeline Logs / Schema Metadata
-      |
-      v
-Business Impact Agent <--- Lineage Registry
-      |
-      v
-Resolution Agent (recommendation + SQL preview)
-      |
-      v
-Validation on isolated copy
-      |
-      v
-Human approval gate (no production writes)
-      |
-      v
-SQLite incident history + Streamlit / FastAPI
+Synthetic / User-provided CSVs
+            |
+            v
+     LangGraph Workflow
+            |
+            v
+   [1] Detection Agent
+       - schema checks
+       - null / duplicate checks
+       - validity and volume checks
+            |
+            v
+   [2] Root-Cause Investigation Agent
+       - correlate anomaly signals and pipeline logs
+       - rank deterministic hypotheses
+       - optional evidence-grounded LLM suggestions
+            |
+            v
+   [3] Business-Impact Agent
+       - traverse upstream/downstream lineage
+       - list affected data assets, reports and model features
+            |
+            v
+   [4] Resolution Agent
+       - recommend safe next steps
+       - generate SQL review snippets
+            |
+            v
+   [5] Validation Agent
+       - run a read-only preview on copies
+            |
+            v
+      Incident + SQLite
+            |
+       Streamlit UI / FastAPI
+            |
+     Human approval record
 ```
 
-### Agent responsibilities
+### Why LangGraph?
+
+LangGraph provides the shared workflow state and explicit node-to-node orchestration. Each specialist node receives the investigation state and returns its findings for the next node. This makes the sequence inspectable and extendable (for example, later adding conditional re-investigation, durable checkpoints, or a human review interrupt).
+
+The current MVP intentionally uses a deterministic investigation baseline. The optional LLM adds hypotheses; it does not control production systems or replace the deterministic checks.
+
+## 4. Agent responsibilities
 
 | Agent | Responsibility | Output |
 |---|---|---|
-| Quality / Detection | Evaluate schema, completeness, uniqueness, validity, volume and statistical patterns | Anomalies and severity |
-| Root Cause Investigator | Match evidence from data, metadata and logs to known failure patterns | Ranked hypotheses with evidence |
-| Business Impact | Traverse the asset lineage graph | Impacted reports/models and affected rows |
-| Resolution | Select safe, rule-based actions | Action plan and SQL preview |
-| Validator | Test a proposed correction on a copy | Before/after validation result |
-| Orchestrator | Coordinate the workflow and persist the incident | Incident record |
+| Detection Agent | Evaluate schema, completeness, uniqueness, validity, and batch volume | Anomaly records |
+| Root-Cause Agent | Correlate anomalies with pipeline-log clues | Ranked, evidence-backed hypotheses |
+| Business-Impact Agent | Traverse the lineage graph from affected source assets | Downstream impact list |
+| Resolution Agent | Recommend safe engineering actions | Remediation plan and SQL preview |
+| Validation Agent | Inspect a copy of the data without changing source frames | Read-only validation result |
+| Orchestrator | Coordinate agents and maintain shared state | Complete investigation |
 
-## Repository layout
+## 5. Technology stack
+
+| Layer | Technology |
+|---|---|
+| Language | Python 3.11+ |
+| Agent orchestration | LangGraph |
+| Optional LLM reasoning | Groq API (OpenAI-compatible chat completions) |
+| Data processing | Pandas, NumPy |
+| Data-quality logic | Custom, testable Python rules |
+| Persistence | SQLite |
+| API | FastAPI |
+| Dashboard | Streamlit |
+| Testing | Pytest |
+
+The LLM integration is optional. The application runs without an API key.
+
+## 6. Repository structure
 
 ```text
 DATASLEUTH-AI/
-├── app.py                    # Streamlit dashboard
-├── api.py                    # FastAPI endpoints
-├── config.py                 # Environment configuration
+├── app.py
+├── api.py
+├── config.py
 ├── requirements.txt
 ├── .env.example
-├── .gitignore
 ├── data/
-│   ├── demo/                 # Generated demo CSVs (created on first run)
 │   └── README.md
 ├── datasleuth/
 │   ├── __init__.py
-│   ├── agents.py             # Detection, investigation, impact and resolution
-│   ├── database.py           # SQLite persistence
-│   ├── demo_data.py          # Reproducible synthetic financial data
-│   ├── models.py             # Typed domain models
-│   ├── pipeline.py           # End-to-end orchestration
-│   └── rules.py              # Deterministic quality and anomaly rules
+│   ├── agents.py
+│   ├── database.py
+│   ├── demo_data.py
+│   ├── llm.py
+│   ├── models.py
+│   ├── pipeline.py
+│   ├── rules.py
+│   └── workflow.py
 └── tests/
     ├── conftest.py
     ├── test_agents.py
     ├── test_pipeline.py
-    └── test_rules.py
+    ├── test_rules.py
+    └── test_workflow.py
 ```
 
-## Quick start (Windows / PowerShell)
+## 7. Quick start — Windows PowerShell
 
-### 1. Clone and enter the repository
+### Step 1: Clone the repository
 
 ```powershell
 git clone https://github.com/Mahaprasadnanda/DATASLEUTH-AI.git
 cd DATASLEUTH-AI
 ```
 
-### 2. Create a virtual environment
+### Step 2: Create and activate a virtual environment
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
+```
+
+If PowerShell blocks activation, run this in the same terminal:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### Step 3: Install dependencies
+
+```powershell
 pip install -r requirements.txt
 ```
 
-If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that terminal and activate again.
-
-### 3. Configure environment
+### Step 4: Create your environment file
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-The application works without an API key. The optional LLM integration is intentionally kept out of the critical detection path.
+The project runs with the default configuration. LLM reasoning is disabled until you explicitly configure it.
 
-### 4. Generate the synthetic demo data
+### Step 5: Generate the synthetic financial datasets
 
 ```powershell
 python -m datasleuth.demo_data
 ```
 
-### 5. Launch the dashboard
+This creates CSV files under `data/demo/` with deterministic, intentionally injected data-quality issues.
+
+### Step 6: Start the dashboard
 
 ```powershell
 streamlit run app.py
 ```
 
-Open the local URL printed by Streamlit (usually http://localhost:8501).
+Open the local URL printed in the terminal (usually http://localhost:8501).
 
-### 6. Run the API (optional)
+### Step 7: Start the API (optional)
 
-In another terminal with the virtual environment activated:
+Open another terminal, activate the same virtual environment, and run:
 
 ```powershell
 uvicorn api:app --reload
 ```
 
-Open http://127.0.0.1:8000/docs for interactive API documentation.
+- API base: http://127.0.0.1:8000
+- Interactive Swagger docs: http://127.0.0.1:8000/docs
+- Health check: http://127.0.0.1:8000/health
 
-### 7. Run tests
+### Step 8: Run tests
 
 ```powershell
 pytest -q
 ```
 
-## Demo walkthrough
+## 8. Optional LLM setup (Groq)
 
-1. Open the Streamlit dashboard.
-2. Select **Run investigation**. DATASLEUTH loads reproducible synthetic transaction data with intentionally injected quality problems.
-3. Review the incident severity, anomaly cards, and data-quality metrics.
-4. Open **Root cause analysis** to inspect ranked hypotheses and the evidence behind each one.
-5. Open **Business impact** to see affected downstream assets.
-6. Open **Remediation** to inspect proposed actions and SQL preview.
-7. Run the validation preview. This works on a copy; it does not mutate source files.
-8. Use **Approve recommendation** to record human approval in the local incident store. Approval is an audit state, not an instruction to run SQL against a real system.
+The deterministic workflow is the default and does not need an API key. To enable additional LLM-generated hypotheses:
 
-### Example seeded incident
+1. Obtain a Groq API key from the Groq developer console.
+2. Open `.env`.
+3. Set the following values:
 
-The demo data deliberately contains several independent issues, such as duplicate transaction identifiers, missing amounts, invalid transaction amounts, and an ingestion batch with unusually low volume. The investigator should distinguish the observed symptoms from the possible causes. It must not claim that a particular upstream cause is proven unless supporting evidence exists in the pipeline metadata.
+```dotenv
+DATASLEUTH_LLM_ENABLED=true
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=llama-3.3-70b-versatile
+```
 
-## Data contracts
+4. Restart Streamlit or the API process.
 
-The demo uses these CSV datasets:
+The LLM receives aggregate anomaly descriptions and pipeline error messages, not raw transaction rows. Its output is treated as untrusted: hypotheses without references to supplied evidence are discarded. If the API is unavailable or returns invalid output, the deterministic investigation still completes.
 
-- `transactions.csv`: transaction_id, customer_id, account_id, amount, currency, transaction_type, status, event_time, source_system, batch_id
-- `customers.csv`: customer_id, segment, country, created_at
-- `loans.csv`: loan_id, customer_id, principal, outstanding_balance, days_past_due, status
-- `pipeline_logs.csv`: run_id, pipeline_name, batch_id, status, records_read, records_written, error_message, run_time
-- `asset_lineage.csv`: upstream_asset, downstream_asset, asset_type
+Never send confidential or personally identifiable financial information to an external model.
 
-All generated data is synthetic. It is not representative of any specific institution or customer.
+## 9. Demo walkthrough
 
-## API reference
+1. Launch Streamlit and select **Run investigation** in the sidebar.
+2. DATASLEUTH loads the reproducible synthetic datasets and invokes the LangGraph workflow.
+3. In **Anomalies**, inspect the severity, data-quality category, affected rows, and observed metric.
+4. In **Root cause analysis**, compare ranked hypotheses and supporting/unknown evidence.
+5. In **Business impact**, follow the lineage paths to downstream tables, dashboards, and model features.
+6. In **Remediation & approval**, inspect recommended next steps and SQL review snippets.
+7. Run the read-only validation preview.
+8. Enter an approver name and record approval. The action updates the local incident audit state only; it does not execute SQL or modify a source system.
+
+### Expected seeded findings
+
+The generated transactions include duplicate transaction identifiers, a material number of missing amounts, negative amounts requiring business interpretation, and a deliberately reduced latest batch. Pipeline metadata also includes a schema-mapping warning. Exact row counts can vary slightly with the generated date distribution.
+
+## 10. Input data contracts
+
+The demo generator creates five CSV files:
+
+| File | Important fields | Purpose |
+|---|---|---|
+| `transactions.csv` | transaction_id, customer_id, amount, currency, transaction_type, status, event_time, source_system, batch_id | Transaction-level quality and volume checks |
+| `customers.csv` | customer_id, segment, country, created_at | Customer dimension |
+| `loans.csv` | loan_id, customer_id, principal, outstanding_balance, days_past_due, status | Loan portfolio sample |
+| `pipeline_logs.csv` | run_id, pipeline_name, batch_id, status, records_read, records_written, error_message, run_time | Pipeline investigation evidence |
+| `asset_lineage.csv` | upstream_asset, downstream_asset, asset_type | Downstream impact graph |
+
+All default records are synthetic and are not associated with a real financial institution or customer.
+
+### Using your own CSVs
+
+For a local experiment, place files with the same names and compatible column contracts in the configured data directory (`DATASLEUTH_DATA_DIR`). The demo generator runs only when required files are missing. Review the schema and privacy implications before using non-synthetic datasets.
+
+## 11. API reference
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | Service status |
+| GET | `/` | Service metadata |
 | GET | `/health` | Health check |
-| POST | `/investigations/run` | Run a new investigation |
-| GET | `/incidents` | List persisted incidents |
-| GET | `/incidents/{incident_id}` | Retrieve an incident |
-| POST | `/incidents/{incident_id}/validate` | Validate recommendation on an isolated copy |
-| POST | `/incidents/{incident_id}/approve` | Record human approval |
+| POST | `/investigations/run` | Run and persist an investigation |
+| GET | `/incidents` | List recent incidents |
+| GET | `/incidents/{incident_id}` | Retrieve one incident |
+| POST | `/incidents/{incident_id}/validate` | Run read-only validation preview |
+| POST | `/incidents/{incident_id}/approve` | Record approval with an approver name |
 
-## Configuration
+Example API run:
 
-Copy `.env.example` to `.env`. Available settings:
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/investigations/run
+```
+
+Example approval:
+
+```powershell
+$body = @{ approver = "Data Engineering Reviewer" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/incidents/INCIDENT_ID/approve" -ContentType "application/json" -Body $body
+```
+
+Replace `INCIDENT_ID` with an ID returned from the investigation endpoint.
+
+## 12. Configuration
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DATASLEUTH_DB_PATH` | `datasleuth.db` | SQLite database location |
-| `DATASLEUTH_DATA_DIR` | `data/demo` | CSV data directory |
-| `DATASLEUTH_VOLUME_DROP_THRESHOLD` | `0.25` | Relative volume drop that raises an alert |
-| `DATASLEUTH_MISSING_THRESHOLD` | `0.05` | Missing-value ratio threshold |
-| `DATASLEUTH_LOG_LEVEL` | `INFO` | Application log level |
+| `DATASLEUTH_DB_PATH` | `datasleuth.db` | SQLite database path |
+| `DATASLEUTH_DATA_DIR` | `data/demo` | CSV input directory |
+| `DATASLEUTH_VOLUME_DROP_THRESHOLD` | `0.25` | Alert when latest batch volume drops by at least this fraction |
+| `DATASLEUTH_MISSING_THRESHOLD` | `0.05` | Alert when a required field's missing-value fraction reaches this level |
+| `DATASLEUTH_LLM_ENABLED` | `false` | Enable optional Groq hypothesis suggestions |
+| `GROQ_API_KEY` | empty | API key for optional LLM reasoning |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
+| `DATASLEUTH_LOG_LEVEL` | `INFO` | Reserved application log-level setting |
 
-## Design choices
+## 13. Design decisions and limitations
 
-- **Evidence before language:** deterministic rules produce findings; an LLM may explain them but cannot make up measurements.
-- **Human-in-the-loop:** no production data mutation or external side effect is performed.
-- **Explainability:** each root-cause hypothesis includes evidence and a confidence score that represents rule-match strength, not a calibrated probability.
-- **Reproducibility:** synthetic data uses a fixed random seed.
-- **Separation of concerns:** agents are Python services with clear inputs and outputs; the orchestrator coordinates them.
-- **Local-first:** SQLite and CSV make the project easy to run without cloud infrastructure.
+- **Evidence before explanation:** rule-based checks establish what was observed; hypotheses must be verified by an engineer.
+- **LLM as an assistant:** model suggestions are optional, constrained to supplied evidence references, and never allowed to execute actions.
+- **Human approval:** approval is recorded for audit demonstration. It is not an execution permission for a production database.
+- **No automatic data correction:** the SQL statements are review snippets, not executable remediation jobs.
+- **Simple lineage:** the MVP uses a small CSV-backed graph; real deployments need lineage collected from orchestrators and warehouses.
+- **Heuristic confidence:** confidence values prioritise investigation and are not statistical probabilities.
+- **Impact counts can overlap:** summed anomaly row counts are not unique affected transactions or customers.
 
-## Limitations and next steps
+## 14. Future enhancements
 
-This MVP uses rule-based hypotheses and a small in-memory lineage graph. It is not a full enterprise observability platform. Production extensions could include:
+Potential next iterations:
 
-- Spark / Databricks ingestion and warehouse connectors.
-- OpenLineage integration for real lineage metadata.
-- Great Expectations or Soda checks with versioned quality contracts.
-- LangGraph orchestration for resumable, stateful multi-agent workflows.
-- An optional LLM provider with structured output and evidence citations.
-- Role-based approvals, immutable audit events, and a staging warehouse.
-- Statistical baselines by weekday, product, region and source system.
-- Authentication, rate limiting, secrets management and deployment hardening.
+- Add LangGraph conditional routing, checkpointing, and a human-review interrupt.
+- Integrate warehouse adapters (PostgreSQL, Snowflake, BigQuery, or Databricks) with read-only credentials.
+- Ingest lineage from OpenLineage.
+- Add Great Expectations or Soda data contracts.
+- Build time-aware baselines by source, product, weekday, or region.
+- Add role-based access, authentication, immutable audit events, and deployment hardening.
+- Add a staging-only repair adapter with transaction rollback and explicit approval.
 
-## Safety and responsible use
+## 15. Safety
 
-Do not upload real personal, account, payment-card, or confidential financial data to this demo. Do not point it at a production database. SQL shown by the application is a review artifact only. A human must independently review any remediation before adapting it for a real environment.
+This project is a learning and demonstration prototype. Do not connect it to production banking systems, paste credentials into source files, or upload real account, payment-card, customer, loan, or other confidential financial data. Use synthetic or properly anonymised data. Review every generated recommendation manually.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
