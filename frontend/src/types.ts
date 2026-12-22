@@ -1,5 +1,15 @@
 export type Severity = "low" | "medium" | "high" | "critical";
 
+export interface AgentTraceStep {
+  step_id: string;
+  agent: string;
+  action: string;
+  status: string;
+  details: string;
+  duration_ms: number;
+  created_at: string;
+}
+
 export interface Anomaly {
   anomaly_id: string;
   category: string;
@@ -37,6 +47,7 @@ export interface RemediationAction {
   sql_preview?: string | null;
   risk: string;
   requires_approval: boolean;
+  covers_categories?: string[];
 }
 
 export interface Incident {
@@ -50,7 +61,9 @@ export interface Incident {
   hypotheses: Hypothesis[];
   impacts: ImpactAsset[];
   remediation: RemediationAction[];
-  metrics: Record<string, number | string>;
+  agent_trace?: AgentTraceStep[];
+  plan_review?: Record<string, unknown>;
+  metrics: Record<string, unknown>;
   validation?: Record<string, unknown> | null;
   approved_by?: string | null;
   approved_at?: string | null;
