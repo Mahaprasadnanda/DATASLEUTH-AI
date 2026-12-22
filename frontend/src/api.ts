@@ -1,4 +1,4 @@
-import type { Incident, ValidationResult } from "./types";
+import type { DependencyHealth, Incident, ValidationResult } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 
@@ -27,6 +27,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<{ status: string }>("/health"),
+  dependencyHealth: () => request<DependencyHealth>("/health/dependencies"),
   listIncidents: (limit = 20) =>
     request<Incident[]>(`/incidents?limit=${limit}`),
   getIncident: (id: string) =>
