@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle, AlertTriangle, ArrowRight, BadgeCheck, BarChart3, Bell,
   Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Database,
@@ -8,7 +9,7 @@ import {
   Sparkles, Terminal, Workflow, X, Zap,
 } from "lucide-react";
 import {
-  Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
+  Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from "recharts";
 import { api, apiBaseUrl } from "./api";
@@ -61,7 +62,7 @@ function EmptyState({ onRun, busy }: { onRun: () => void; busy: boolean }) {
 function MetricCard({
   label, value, note, icon: Icon, tone = "cyan",
 }: {
-  label: string; value: string; note: string; icon: typeof Activity; tone?: string;
+  label: string; value: string; note: string; icon: LucideIcon; tone?: string;
 }) {
   return (
     <div className="metric-card">
