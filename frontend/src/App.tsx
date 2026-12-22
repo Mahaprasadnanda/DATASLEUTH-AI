@@ -289,6 +289,33 @@ export default function App() {
                   <MetricCard label="Root-cause hypotheses" value={formatNumber(incident.hypotheses.length)} note="Evidence-backed suggestions" icon={Sparkles} tone="green" />
                 </div>
 
+                <section className="panel agent-trace-panel">
+                  <div className="panel-heading">
+                    <div><h3>Autonomous agent execution</h3><p>LangGraph state transitions, retrieval, tool-assisted reasoning and quality gates</p></div>
+                    <span className="trace-counter">{incident.agent_trace?.length ?? 0} workflow steps</span>
+                  </div>
+                  <div className="agent-trace-list">
+                    {(incident.agent_trace ?? []).map((step, index) => (
+                      <div className="agent-trace-item" key={step.step_id}>
+                        <div className="trace-index">{String(index + 1).padStart(2, "0")}</div>
+                        <div className="trace-step-copy">
+                          <div><strong>{step.agent}</strong><span>{step.action}</span></div>
+                          <p>{step.details}</p>
+                        </div>
+                        <div className="trace-step-meta">
+                          <span className={`trace-status trace-${step.status.replaceAll("_", "-")}`}>{step.status.replaceAll("_", " ")}</span>
+                          <small>{step.duration_ms} ms</small>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="trace-footer">
+                    <span>Qdrant memory: {String(incident.metrics.memory_status ?? "not reported").replaceAll("_", " ")}</span>
+                    <span>Similar findings retrieved: {formatNumber(Number(incident.metrics.similar_incidents_retrieved ?? 0))}</span>
+                    <span>Plan review: {incident.plan_review?.passed === true ? "passed" : "requires review"}</span>
+                  </div>
+                </section>
+
                 <div className="dashboard-grid">
                   <section className="panel category-panel">
                     <div className="panel-heading"><div><h3>Anomaly distribution</h3><p>Detected signals grouped by quality category</p></div><span className="panel-icon"><BarChart3 size={17} /></span></div>
@@ -399,8 +426,8 @@ export default function App() {
               <SectionHeading eyebrow="SYSTEM CONFIGURATION" title="Platform settings" subtitle="Runtime connectivity and deployment configuration." />
               <div className="settings-grid">
                 <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon"><Server size={18} /></div><div><h3>API connection</h3><p>FastAPI service health</p></div><span className={`state-pill ${apiOnline ? "state-approved" : "state-open"}`}>{apiOnline ? "Connected" : "Unavailable"}</span></div><div className="setting-row"><span>API base URL</span><code>{apiBaseUrl}</code></div><div className="setting-row"><span>Health endpoint</span><code>{apiBaseUrl}/health</code></div><div className="setting-row"><span>API framework</span><strong>FastAPI</strong></div><button className="button button-secondary" onClick={() => void api.health().then(() => setApiOnline(true)).catch(() => setApiOnline(false))}><RefreshCw size={14} /> Check connection</button></section>
-                <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon settings-icon-purple"><Workflow size={18} /></div><div><h3>Agent workflow</h3><p>Investigation orchestration</p></div><span className="state-pill state-approved">Ready</span></div><div className="setting-row"><span>Orchestrator</span><strong>LangGraph</strong></div><div className="setting-row"><span>Detection</span><strong>Rule-based + thresholds</strong></div><div className="setting-row"><span>LLM provider</span><strong>Optional Groq</strong></div><div className="setting-row"><span>Approval model</span><strong>Human-in-the-loop</strong></div></section>
-                <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon settings-icon-amber"><HardDrive size={18} /></div><div><h3>Data & persistence</h3><p>Storage configuration</p></div></div><div className="setting-row"><span>Demo data</span><strong>Synthetic financial records</strong></div><div className="setting-row"><span>Local database</span><strong>SQLite</strong></div><div className="setting-row"><span>Hosted database</span><strong>Configure DATABASE_URL</strong></div><p className="settings-note">Serverless files are ephemeral. Use a hosted PostgreSQL database for incident history across deployments and function instances.</p></section>
+                <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon settings-icon-purple"><Workflow size={18} /></div><div><h3>Agent workflow</h3><p>Investigation orchestration</p></div><span className="state-pill state-approved">Ready</span></div><div className="setting-row"><span>Orchestrator</span><strong>LangGraph</strong></div><div className="setting-row"><span>Detection</span><strong>Rule-based + thresholds</strong></div><div className="setting-row"><span>Reasoning layer</span><strong>PydanticAI + Groq</strong></div><div className="setting-row"><span>Vector memory</span><strong>Qdrant + FastEmbed</strong></div><div className="setting-row"><span>Approval model</span><strong>Human-in-the-loop</strong></div></section>
+                <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon settings-icon-amber"><HardDrive size={18} /></div><div><h3>Data & persistence</h3><p>Storage configuration</p></div></div><div className="setting-row"><span>Demo data</span><strong>Synthetic financial records</strong></div><div className="setting-row"><span>Local database</span><strong>SQLite</strong></div><div className="setting-row"><span>Hosted database</span><strong>Supabase PostgreSQL</strong></div><div className="setting-row"><span>Vector memory</span><strong>Qdrant Cloud / local</strong></div><p className="settings-note">Serverless files are ephemeral. Use a hosted PostgreSQL database for incident history across deployments and function instances.</p></section>
                 <section className="panel settings-card"><div className="settings-heading"><div className="settings-icon settings-icon-green"><LockKeyhole size={18} /></div><div><h3>Environment variables</h3><p>Configure in Vercel project settings</p></div></div><div className="env-row"><code>GROQ_API_KEY</code><span>Secret · backend</span></div><div className="env-row"><code>DATASLEUTH_LLM_ENABLED</code><span>true / false</span></div><div className="env-row"><code>DATABASE_URL</code><span>PostgreSQL connection</span></div><div className="env-row"><code>VITE_API_BASE_URL</code><span>/api · frontend</span></div><p className="settings-note">Never expose provider credentials with the VITE_ prefix. Browser-exposed variables are public.</p></section>
               </div>
             </>
