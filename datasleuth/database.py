@@ -1,5 +1,6 @@
 """SQLite for local development and PostgreSQL for hosted persistence."""
 from contextlib import contextmanager
+import os
 import sqlite3
 from pathlib import Path
 from typing import Iterator, Any
@@ -10,7 +11,7 @@ from datasleuth.models import Incident
 class IncidentStore:
     def __init__(self, path: str | Path = "datasleuth.db"):
         self.path = str(path)
-        self.database_url = __import__("os").environ.get("DATABASE_URL", "").strip()
+        self.database_url = os.getenv("DATABASE_URL", "").strip()
         self.use_postgres = self.database_url.startswith(("postgres://", "postgresql://"))
 
         if self.use_postgres:
