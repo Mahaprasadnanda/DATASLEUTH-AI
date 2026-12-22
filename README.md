@@ -504,7 +504,7 @@ This is the recommended deployment for the current DATASLEUTH repository. The fr
 - **Vercel** builds and serves the Vite/React frontend.
 - **Render** builds the root-level `Dockerfile` and runs FastAPI as a Docker Web Service.
 - The browser sends API requests directly from the Vercel origin to the Render HTTPS URL.
-- FastAPI CORS allows the known Vercel production domains and this project's hash-based Vercel preview URLs. Add any custom frontend domain through `DATASLEUTH_CORS_ORIGINS`.
+- FastAPI CORS allows the known Vercel production domains and this project's hash-based Vercel preview URLs. Add the exact active Vercel origin (without a trailing slash) and any custom frontend domain through `DATASLEUTH_CORS_ORIGINS`. Separate multiple origins with commas.
 
 This approach does not require Vercel Services. It also avoids trying to run the Python agent stack inside the Vite frontend deployment.
 
@@ -529,7 +529,7 @@ Add these initial environment variables in Render:
 
 | Key | Initial value | Purpose |
 |---|---|---|
-| `DATASLEUTH_CORS_ORIGINS` | `https://datasleuth-ai-ten.vercel.app` | Additional frontend origins (comma-separated); current Vercel preview domains for this project are also accepted by a scoped origin pattern |
+| `DATASLEUTH_CORS_ORIGINS` | `https://datasleuth-otiml1spt-mahaprasad-nandas-projects.vercel.app` | Additional frontend origins (comma-separated); current Vercel preview domains for this project are also accepted by a scoped origin pattern |
 | `DATASLEUTH_LLM_ENABLED` | `false` | Keep Groq disabled for the first smoke test |
 | `DATASLEUTH_QDRANT_ENABLED` | `false` | Keep vector memory disabled until Qdrant Cloud is configured |
 | `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Generated synthetic demo CSVs |
