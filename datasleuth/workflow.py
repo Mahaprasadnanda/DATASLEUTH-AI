@@ -140,7 +140,8 @@ def investigation_node(state: InvestigationState) -> dict:
         "agent_trace": _record(
             state, "Root-Cause Agent", "Reason with tools and evidence",
             f"Returned {len(baseline)} hypothesis/hypotheses; {llm_status}. "
-            "Tool access: exact evidence lookup and Qdrant incident search.",
+            "Available read-only tools: exact evidence lookup and Qdrant incident search; "
+            "they are invoked only when the optional PydanticAI provider is enabled.",
             started,
         ),
     }
