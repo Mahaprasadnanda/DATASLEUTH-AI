@@ -1,12 +1,11 @@
-"""End-to-end investigation orchestrator."""
+"""End-to-end investigation entry point and incident lifecycle."""
 from pathlib import Path
 import pandas as pd
-from config import DATA_DIR, DB_PATH, VOLUME_DROP_THRESHOLD, MISSING_THRESHOLD
-from datasleuth.agents import RootCauseAgent, BusinessImpactAgent, ResolutionAgent, validate_remediation_preview
+from config import DATA_DIR, DB_PATH
 from datasleuth.database import IncidentStore
 from datasleuth.demo_data import generate_demo_data
 from datasleuth.models import Incident, Severity
-from datasleuth.rules import detect_anomalies
+from datasleuth.workflow import run_agent_workflow
 
 
 DATA_FILES = ["transactions", "customers", "loans", "pipeline_logs", "asset_lineage"]
@@ -32,25 +31,30 @@ def _severity(anomalies) -> Severity:
 
 
 def run_investigation(data_dir: Path = DATA_DIR, store: IncidentStore | None = None) -> Incident:
+    """Load data, invoke the LangGraph agent workflow, and persist its incident."""
     datasets = load_datasets(data_dir)
-    anomalies = detect_anomalies(datasets, VOLUME_DROP_THRESHOLD, MISSING_THRESHOLD)
-    hypotheses = RootCauseAgent().investigate(anomalies, datasets.get("pipeline_logs"))
-    impacts = BusinessImpactAgent().assess(anomalies, datasets.get("asset_lineage"), datasets)
-    remediation = ResolutionAgent().recommend(anomalies)
-    severity = _severity(anomalies)
+    state = run_agent_workflow(datasets)
+    anomalies = state.get("anomalies", [])
     incident = Incident(
         title="Financial data quality investigation",
-        severity=severity,
-        summary=(f"Detected {len(anomalies)} data-quality signal(s) across "
-                 f"{len({a.dataset for a in anomalies})} dataset(s). "
-                 "Root causes are hypotheses and require engineering verification."),
-        anomalies=anomalies, hypotheses=hypotheses, impacts=impacts, remediation=remediation,
+        severity=_severity(anomalies),
+        summary=(
+            f"Detected {len(anomalies)} data-quality signal(s) across "
+            f"{len({a.dataset for a in anomalies})} dataset(s). "
+            "Root causes are hypotheses and require engineering verification."
+        ),
+        anomalies=anomalies,
+        hypotheses=state.get("hypotheses", []),
+        impacts=state.get("impacts", []),
+        remediation=state.get("remediation", []),
+        validation=state.get("validation"),
         metrics={
             "transactions_rows": len(datasets.get("transactions", [])),
             "customers_rows": len(datasets.get("customers", [])),
             "loans_rows": len(datasets.get("loans", [])),
             "anomaly_count": len(anomalies),
             "affected_rows_sum": sum(a.affected_rows for a in anomalies),
+            "agent_workflow": "LangGraph",
         },
     )
     if store is not None:
@@ -59,6 +63,8 @@ def run_investigation(data_dir: Path = DATA_DIR, store: IncidentStore | None = N
 
 
 def validate_incident(incident: Incident, data_dir: Path = DATA_DIR) -> dict:
+    """Re-run the read-only validation preview for a stored incident."""
+    from datasleuth.agents import validate_remediation_preview
     datasets = load_datasets(data_dir)
     return validate_remediation_preview(datasets, incident.remediation)
 
