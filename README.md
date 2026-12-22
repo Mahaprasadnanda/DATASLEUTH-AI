@@ -497,59 +497,100 @@ The approval endpoint records a review decision in the incident store. It does n
 
 ---
 
-## Deploy React + FastAPI on Vercel
+## Split deployment: Render backend + Vercel frontend (recommended)
 
-The repository contains a `vercel.json` using **Vercel Services** to build the frontend and backend as separate services in one project:
+This is the recommended deployment for the current DATASLEUTH repository. The frontend and backend are hosted separately:
 
-- `frontend`: Vite/React, rooted at `frontend/`.
-- `backend`: FastAPI, rooted at the repository root with entry point `api:app`.
-- `/api/*`: routed to the backend service.
-- Other public routes: routed to the React frontend.
-- `/docs`, `/openapi.json`, and `/redoc`: routed to FastAPI.
+- **Vercel** builds and serves the Vite/React frontend.
+- **Render** builds the root-level `Dockerfile` and runs FastAPI as a Docker Web Service.
+- The browser sends API requests directly from the Vercel origin to the Render HTTPS URL.
+- FastAPI CORS allows the known Vercel deployment domains. Add any additional custom/preview origin through `DATASLEUTH_CORS_ORIGINS`.
 
-Vercel Services are currently in Beta. Each service has its own root and build settings, while top-level rewrite rules route requests through the shared deployment URL. Review the current [Vercel Services guide](https://vercel.com/docs/services) and [configuration reference](https://vercel.com/kb/guide/vercel-services) before deployment.
+This approach does not require Vercel Services. It also avoids trying to run the Python agent stack inside the Vite frontend deployment.
 
-### Deployment steps
+### A. Deploy the backend to Render
 
-1. Open [Vercel New Project](https://vercel.com/new).
-2. Import `Mahaprasadnanda/DATASLEUTH-AI`.
-3. Keep the repository root as the project root.
-4. Select the **Services** framework preset if it is not detected automatically.
-5. Keep the committed `vercel.json` service and rewrite configuration.
-6. Add the environment variables below to the relevant Production and Preview environments.
-7. Deploy and verify the frontend and API routes.
+Create a new **Web Service** from `Mahaprasadnanda/DATASLEUTH-AI`:
 
-### Vercel environment variables
-
-| Variable | Example | Purpose |
-|---|---|---|
-| `VITE_API_BASE_URL` | `/api` | Same-origin API path used by React |
-| `DATABASE_URL` | Supabase / Neon PostgreSQL URL | Persistent incident history |
-| `DATASLEUTH_LLM_ENABLED` | `true` or `false` | Enable/disable PydanticAI reasoning |
-| `GROQ_API_KEY` | Private secret | Groq authentication |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
-| `DATASLEUTH_REASONER_MODEL` | `groq:llama-3.3-70b-versatile` | PydanticAI model identifier |
-| `DATASLEUTH_QDRANT_ENABLED` | `true` | Enable Qdrant memory |
-| `QDRANT_URL` | Qdrant Cloud endpoint | Remote vector database |
-| `QDRANT_API_KEY` | Private secret | Qdrant authentication |
-| `QDRANT_COLLECTION` | `datasleuth_incident_memory` | Vector collection name |
-| `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Temporary synthetic dataset directory |
-
-**Secret handling:** Never prefix secrets with `VITE_`. Vite-prefixed variables are exposed in browser-delivered frontend code. Keep Groq, Qdrant, and database credentials server-side.
-
-For durable hosted incident history, set `DATABASE_URL` to managed PostgreSQL. Do not use SQLite as persistent storage on serverless functions. For durable semantic retrieval, configure Qdrant Cloud; otherwise the Vercel deployment defaults Qdrant memory to disabled.
-
-### Post-deployment checks
-
-| URL | Expected result |
+| Render setting | Value |
 |---|---|
-| `https://YOUR-APP.vercel.app/` | React dashboard |
-| `https://YOUR-APP.vercel.app/api/health` | `{"status":"healthy"}` |
-| `https://YOUR-APP.vercel.app/docs` | FastAPI Swagger |
+| Name | `datasleuth-api` (or another available name) |
+| Language | Docker |
+| Branch | `main` |
+| Region | Singapore, preferably the same region as related services/databases |
+| Root Directory | Leave blank (repository root) |
+| Dockerfile Path | `./Dockerfile` |
+| Health Check Path | `/health` |
+| Instance | Free for an initial smoke test; upgrade if the workload needs more memory/CPU |
 
-Run an investigation from the dashboard. Confirm the execution trace, anomalies, Qdrant retrieval (when enabled), root-cause hypotheses, downstream lineage, plan review, validation, and approval record.
+**Port handling:** the Dockerfile starts Uvicorn on `$PORT`, falling back to `10000`. Render supplies `PORT` (normally `10000`) and routes public traffic to that port. Do not hardcode port `8000` in Render. Docker Compose sets `PORT=8000` explicitly so local development continues to use `http://localhost:8000`.
 
----
+Add these initial environment variables in Render:
+
+| Key | Initial value | Purpose |
+|---|---|---|
+| `DATASLEUTH_CORS_ORIGINS` | `https://datasleuth-ai-ten.vercel.app` | Allow the deployed Vercel frontend origin |
+| `DATASLEUTH_LLM_ENABLED` | `false` | Keep Groq disabled for the first smoke test |
+| `DATASLEUTH_QDRANT_ENABLED` | `false` | Keep vector memory disabled until Qdrant Cloud is configured |
+| `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Generated synthetic demo CSVs |
+| `DATASLEUTH_DB_PATH` | `/tmp/datasleuth.db` | Temporary SQLite database for a smoke test |
+
+Do not manually add `PORT`; Render provides it.
+
+After deployment, copy the service's public URL, for example `https://datasleuth-api.onrender.com`. The exact hostname is generated by Render.
+
+Verify these endpoints directly:
+
+- `https://YOUR-RENDER-SERVICE.onrender.com/health` → `{"status":"healthy"}`
+- `https://YOUR-RENDER-SERVICE.onrender.com/api/health` → `{"status":"healthy"}`
+- `https://YOUR-RENDER-SERVICE.onrender.com/docs` → FastAPI Swagger UI
+
+Render Free services spin down when idle and do not have persistent disks. Their local files (including SQLite data and generated demo files) can be lost on restart, spin-down, or redeploy. Free instances also have limited CPU and memory. Use managed PostgreSQL and hosted Qdrant for durable data; increase service resources if the agent workflow runs out of memory or is too slow. See [Render Web Services](https://render.com/docs/web-services) and [Render Free instance limitations](https://render.com/docs/free).
+
+### B. Point the Vercel frontend to Render
+
+Keep the Vercel project configured as a Vite frontend project:
+
+| Vercel setting | Value |
+|---|---|
+| Repository | `Mahaprasadnanda/DATASLEUTH-AI` |
+| Root Directory | `frontend` |
+| Framework Preset | Vite |
+| Production Branch | `main` |
+
+In **Vercel → Project → Settings → Environment Variables**, add:
+
+| Key | Value |
+|---|---|
+| `VITE_API_BASE_URL` | `https://YOUR-RENDER-SERVICE.onrender.com` |
+
+Replace the example URL with the actual Render service URL. Do not add `/api` to the end—the frontend already appends the API route paths.
+
+Apply the variable to Production (and Preview too, if you want preview builds to use the same backend), save, and **redeploy the Vercel frontend**. Vite embeds `VITE_*` variables at build time, so an existing deployment will not pick up a changed value until rebuilt.
+
+The value is a public API URL, not a secret. Never put `GROQ_API_KEY`, `QDRANT_API_KEY`, or `DATABASE_URL` in a `VITE_*` variable.
+
+### C. Add optional external services after the smoke test
+
+Once `/health` and a deterministic investigation work:
+
+- **PostgreSQL:** add `DATABASE_URL` to Render with a managed Supabase/Neon PostgreSQL connection string. This is required for durable incident history; Render Free's local SQLite filesystem is ephemeral.
+- **Qdrant Cloud:** set `DATASLEUTH_QDRANT_ENABLED=true`, `QDRANT_URL`, and `QDRANT_API_KEY`. Do not use embedded local Qdrant storage for a hosted multi-restart service.
+- **Groq:** set `DATASLEUTH_LLM_ENABLED=true`, `GROQ_API_KEY`, and optionally `GROQ_MODEL` / `DATASLEUTH_REASONER_MODEL`.
+
+Keep all database, Qdrant, and Groq credentials in Render's backend environment variables. The browser should only know the public Render API URL.
+
+### D. End-to-end verification
+
+1. Open `https://YOUR-RENDER-SERVICE.onrender.com/health`. Confirm HTTP 200 and the healthy JSON.
+2. Open `https://YOUR-RENDER-SERVICE.onrender.com/api/incidents?limit=20`. Confirm it returns a JSON list (initially `[]`).
+3. Open the Vercel frontend and confirm its API status is connected.
+4. Run an investigation. If the free instance wakes from idle, the first request can take longer.
+5. Inspect Render logs if the request fails; look for Python exceptions, missing environment variables, port binding errors, or out-of-memory events.
+
+### Alternative: both services on Vercel
+
+The repository also retains a root-level `vercel.json` for Vercel Services (frontend and FastAPI as separate services in one deployment). Use that route only when intentionally configuring the Vercel **Services** preset with the repository root. Do not combine that setup with the split Render/Vercel setup above.
 
 ## Developer-agent workflows
 
