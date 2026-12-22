@@ -38,3 +38,9 @@ jobs:
 
       - name: Build React frontend
         run: npm run build --prefix frontend
+
+      - name: Build backend Docker image
+        run: docker build --tag datasleuth-api:ci .
+
+      - name: Build frontend Docker image
+        run: docker build --tag datasleuth-frontend:ci ./frontend
