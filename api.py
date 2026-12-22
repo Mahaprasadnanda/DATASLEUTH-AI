@@ -1,10 +1,17 @@
-"""FastAPI interface for DATASLEUTH AI."""
+"""FastAPI interface for DATASLEUTH AI.
+
+The original routes remain available for local API use. /api-prefixed aliases
+are exposed for the React frontend when both services share a Vercel deployment.
+"""
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from datasleuth.pipeline import run_investigation, get_store, validate_incident
 
-app = FastAPI(title="DATASLEUTH AI API", version="0.1.0",
-              description="Evidence-based financial data incident investigation prototype.")
+app = FastAPI(
+    title="DATASLEUTH AI API",
+    version="0.2.0",
+    description="Evidence-based financial data incident investigation prototype.",
+)
 
 
 class ApprovalRequest(BaseModel):
@@ -13,7 +20,7 @@ class ApprovalRequest(BaseModel):
 
 @app.get("/")
 def root():
-    return {"service": "DATASLEUTH AI", "version": "0.1.0", "docs": "/docs"}
+    return {"service": "DATASLEUTH AI API", "version": "0.2.0", "docs": "/docs"}
 
 
 @app.get("/health")
@@ -54,3 +61,14 @@ def approve(incident_id: str, request: ApprovalRequest):
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
     return incident.model_dump(mode="json")
+
+
+# Same API contract under /api for the React/Vercel service routing.
+# Original non-prefixed endpoints remain intact for local development and Swagger.
+app.add_api_route("/api", root, methods=["GET"], include_in_schema=False)
+app.add_api_route("/api/health", health, methods=["GET"], include_in_schema=False)
+app.add_api_route("/api/investigations/run", run, methods=["POST"], include_in_schema=False)
+app.add_api_route("/api/incidents", list_incidents, methods=["GET"], include_in_schema=False)
+app.add_api_route("/api/incidents/{incident_id}", get_incident, methods=["GET"], include_in_schema=False)
+app.add_api_route("/api/incidents/{incident_id}/validate", validate, methods=["POST"], include_in_schema=False)
+app.add_api_route("/api/incidents/{incident_id}/approve", approve, methods=["POST"], include_in_schema=False)
