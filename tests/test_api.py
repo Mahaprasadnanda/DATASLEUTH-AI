@@ -29,3 +29,17 @@ def test_health_does_not_import_heavy_investigation_pipeline(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"status": "healthy"}
+
+
+def test_vercel_frontend_origin_is_allowed_by_cors():
+    client = TestClient(app)
+    response = client.options(
+        "/api/health",
+        headers={
+            "Origin": "https://datasleuth-ai-ten.vercel.app",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "https://datasleuth-ai-ten.vercel.app"
