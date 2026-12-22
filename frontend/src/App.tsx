@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import {
-  Activity, AlertCircle, AlertTriangle, ArrowDownRight, ArrowRight,
-  ArrowUpRight, BadgeCheck, BarChart3, Bell, Check, CheckCircle2,
-  ChevronDown, ChevronRight, CircleDot, Clock3, Cloud, Code2, Database,
-  Download, FileCheck2, GitBranch, HardDrive, LayoutDashboard, Loader2,
-  LockKeyhole, Menu, Network, RefreshCw, Search, Server, Settings2,
-  ShieldCheck, Sparkles, Terminal, Workflow, X, Zap,
+  AlertCircle, AlertTriangle, ArrowRight, BadgeCheck, BarChart3, Bell,
+  Check, CheckCircle2, ChevronDown, ChevronRight, Clock3, Database,
+  FileCheck2, GitBranch, HardDrive, LayoutDashboard, Loader2, LockKeyhole,
+  Menu, Network, RefreshCw, Search, Server, Settings2, ShieldCheck,
+  Sparkles, Terminal, Workflow, X, Zap,
 } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from "recharts";
 import { api, apiBaseUrl } from "./api";
-import type { Anomaly, Incident, ValidationResult } from "./types";
+import type { Incident, ValidationResult } from "./types";
 
 type View = "Overview" | "Incidents" | "Investigation" | "Data lineage" | "Remediation" | "Settings";
 
@@ -74,7 +74,7 @@ function MetricCard({
 }
 
 function SectionHeading({ eyebrow, title, subtitle, right }: {
-  eyebrow: string; title: string; subtitle?: string; right?: React.ReactNode;
+  eyebrow: string; title: string; subtitle?: string; right?: ReactNode;
 }) {
   return (
     <div className="section-heading">
