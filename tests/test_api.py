@@ -58,3 +58,20 @@ def test_vercel_preview_origin_is_allowed_by_cors():
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == origin
+
+
+def test_vercel_preview_json_post_preflight_is_allowed():
+    client = TestClient(app)
+    origin = "https://datasleuth-otiml1spt-mahaprasad-nandas-projects.vercel.app"
+    response = client.options(
+        "/api/incidents/example/approve",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == origin
+    assert "content-type" in response.headers["access-control-allow-headers"].lower()
