@@ -509,7 +509,7 @@ The project includes repository-native guidance for the agentic developer tools 
 - `.kiro/steering/tech.md`: stack and engineering constraints.
 - `.kiro/steering/structure.md`: repository conventions and file responsibilities.
 
-These files make the repository ready to use with these coding agents; the developer can open the repo in the relevant tool and invoke its skills/steering. They are developer-side workflows, not runtime dependencies of the deployed application.
+These files make the repository ready to use with these coding agents; the developer can open the repo in the relevant tool and invoke its skills/steering. They are developer-side workflows, not runtime dependencies of the deployed application. See [Developer Agent Workflows](docs/DEVELOPER_AGENT_WORKFLOWS.md) for concrete tasks to complete with each tool and the evidence to save for a portfolio.
 
 ---
 
@@ -524,6 +524,7 @@ The project demonstrates Python, JavaScript/TypeScript, LangGraph, PydanticAI, t
 GitHub Actions runs:
 - Python unit and integration tests with `python -m pytest -q`
 - React TypeScript compilation and Vite production build with `npm run build --prefix frontend`
+- Backend and frontend Docker image builds
 
 Qdrant and Groq are external/optional dependencies. CI tests their interfaces with deterministic fixtures and does not require API credentials or download embedding models.
 
