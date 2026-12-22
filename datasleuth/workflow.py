@@ -97,6 +97,16 @@ def memory_retrieval_node(state: InvestigationState) -> dict:
         status = "connected" if matches else "connected_no_matches"
         detail = f"Retrieved {len(matches)} semantically similar prior finding(s) from Qdrant."
         trace_status = "completed"
+    except RuntimeError as exc:
+        matches = []
+        if "disabled by configuration" in str(exc):
+            status = "disabled"
+            detail = "Qdrant memory is disabled by configuration; continuing with the deterministic path."
+            trace_status = "skipped"
+        else:
+            status = "degraded"
+            detail = f"Qdrant retrieval unavailable; continuing without long-term memory ({type(exc).__name__})."
+            trace_status = "degraded"
     except Exception as exc:
         matches = []
         status = "degraded"
@@ -249,6 +259,13 @@ def memory_write_node(state: InvestigationState) -> dict:
         )
         detail = f"Indexed {count} compact anomaly summary/summaries in Qdrant."
         status = "completed"
+    except RuntimeError as exc:
+        if "disabled by configuration" in str(exc):
+            detail = "Qdrant memory is disabled by configuration; no vector write was attempted."
+            status = "skipped"
+        else:
+            detail = f"Could not write Qdrant memory ({type(exc).__name__}); incident result is still available."
+            status = "degraded"
     except Exception as exc:
         detail = f"Could not write Qdrant memory ({type(exc).__name__}); incident result is still available."
         status = "degraded"
