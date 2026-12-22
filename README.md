@@ -1,123 +1,208 @@
 # DATASLEUTH AI
+
 ### Autonomous Financial Data Investigation & Resolution Agent
+
 **Detect. Investigate. Explain. Resolve.**
 
-DATASLEUTH AI is an evidence-led financial data incident investigation prototype. It detects data-quality anomalies, investigates possible causes, maps downstream exposure, recommends safe remediation, and records human approval.
+DATASLEUTH AI is a full-stack, agentic financial data reliability platform. It detects data-quality incidents, retrieves similar historical findings, investigates probable causes, maps downstream impact, creates a remediation plan, validates coverage, and records a human approval decision.
 
-The project now uses a **React + TypeScript dashboard**, a **FastAPI backend**, and **LangGraph** to orchestrate the specialist agents. It is configured for a single Vercel project using separate frontend and backend services.
+It is designed as a portfolio-grade prototype for financial data engineering teams in banking, lending, insurance, and analytics environments.
 
-> **Demo safety:** All default data is synthetic. DATASLEUTH does not connect to production banking systems, execute its SQL snippets, or make credit decisions. Never upload confidential customer or account information.
+> **Safety:** The default datasets are synthetic. DATASLEUTH does not connect to production banking systems, execute generated SQL, make credit decisions, or process real customer records. All proposed remediation remains subject to human review.
 
-## Product overview
+---
 
-A financial data pipeline can fail silently or partially. A batch may be incomplete, a source schema may change, duplicate transaction identifiers may appear, or required fields may become null. A basic alert identifies a symptom; a data engineer still needs to investigate the cause and downstream consequences.
+## Why DATASLEUTH?
 
-DATASLEUTH is designed to shorten that investigation:
+A bank's daily data pipelines may combine transaction processors, digital channels, customer platforms, loan systems, and partner feeds. A partial ingestion, schema drift, duplicate delivery, or missing field can affect curated tables, reports, dashboards, and ML features.
 
-1. **Detect** schema, completeness, uniqueness, validity, and batch-volume anomalies.
-2. **Investigate** evidence in the dataset and pipeline logs to rank possible root causes.
-3. **Assess impact** by traversing upstream/downstream asset lineage.
-4. **Recommend** safe next steps and generate SQL review snippets.
-5. **Validate** in read-only mode and record a human approval decision.
+A basic monitoring rule can tell an engineer that a metric is unusual. DATASLEUTH is designed to help answer the next questions:
 
-Measured anomalies are observations. Root causes are hypotheses that require engineering verification. Confidence values are heuristic ranking scores, not calibrated probabilities.
+- What exactly changed, and which measurements prove it?
+- Have similar anomalies appeared before?
+- Which source or pipeline is a plausible cause?
+- Which downstream data products, dashboards, and models may be affected?
+- Does the proposed response cover every detected quality issue?
+- What should a human reviewer approve before any real remediation?
+
+The project deliberately separates measured facts from model-generated hypotheses.
 
 ## Architecture
 
 ```text
-                 React + TypeScript UI
-                         |
-                    /api/* routes
-                         |
-                      FastAPI
-                         |
-                  LangGraph workflow
-                         |
-       +-----------------+-----------------+
-       |                 |                 |
-       v                 v                 v
-  Detection Agent  Root-Cause Agent  Business-Impact Agent
-       |                 |                 |
-       +-----------------+-----------------+
-                         |
-                         v
-                 Resolution Agent
-                         |
-                         v
-                 Validation Agent
-                  (read-only preview)
-                         |
-                         v
-             Incident Store + Approval Log
-                 SQLite / PostgreSQL
-
-Optional: Groq LLM adds evidence-referenced hypotheses.
-It does not execute SQL or modify source data.
+                   React + TypeScript UI
+                            |
+                      FastAPI REST API
+                            |
+                   LangGraph Orchestrator
+                            |
+    +-----------------------+-----------------------+
+    |                       |                       |
+    v                       v                       v
+Detection Agent     Qdrant Memory Agent     PydanticAI Reasoner
+    |                 FastEmbed vectors      + read-only tools
+    |                       |                       |
+    +-----------------------+-----------------------+
+                            |
+                            v
+                  Business Impact Agent
+                            |
+                            v
+                    Resolution Agent
+                            |
+                            v
+                     Plan Critic Agent
+                      |          |
+               re-plan (max 1)   |
+                      +----------+
+                            |
+                            v
+                    Validation Agent
+                      (read-only)
+                            |
+                            v
+                    Qdrant Memory Write
+                            |
+                            v
+             Incident Store + Human Approval
+                  PostgreSQL / SQLite
 ```
 
-### Specialist agents
+### Why two agent frameworks?
 
-| Agent | Purpose | Result |
+DATASLEUTH uses **LangGraph and PydanticAI for different responsibilities**, rather than adding multiple frameworks that do the same job.
+
+- **LangGraph is the workflow runtime.** It owns shared state, agent sequencing, deterministic nodes, conditional routing, a bounded remediation re-plan loop, and an execution trace.
+- **PydanticAI is the focused reasoning agent.** It owns typed LLM output, tool calling, dependency injection, and output validation for root-cause hypotheses.
+- **Qdrant is the long-term semantic memory.** It stores compact anomaly summaries and retrieves similar historical findings using FastEmbed.
+- **FastAPI exposes the workflow** to the React application and external clients.
+
+LangGraph is designed for stateful orchestration, persistence, and human-in-the-loop workflows. PydanticAI provides typed agents, function tools, and validated structured output. See the official [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview), [PydanticAI agents](https://pydantic.dev/docs/ai/core-concepts/agent/), and [PydanticAI function tools](https://pydantic.dev/docs/ai/tools-toolsets/tools/).
+
+## Agent responsibilities
+
+| Agent | Framework / logic | Responsibility |
 |---|---|---|
-| Detection Agent | Runs deterministic data-quality checks | Anomaly records and severity |
-| Root-Cause Agent | Correlates anomalies with pipeline log clues | Ranked hypotheses and evidence |
-| Business-Impact Agent | Traverses the asset-lineage graph | Downstream tables, dashboards and model features |
-| Resolution Agent | Proposes conservative engineering actions | Remediation plan and SQL preview |
-| Validation Agent | Runs checks on a copy of the input data | Read-only validation report |
-| LangGraph Orchestrator | Coordinates agents through shared workflow state | Complete investigation |
+| Detection Agent | Deterministic Python + Pandas | Schema, completeness, uniqueness, validity, and volume checks |
+| Memory Retrieval Agent | Qdrant + FastEmbed | Retrieve semantically similar historical anomaly summaries |
+| Root-Cause Agent | PydanticAI + Groq | Call read-only evidence and memory tools; return validated hypotheses |
+| Business-Impact Agent | Deterministic graph traversal | Trace affected downstream tables, dashboards, and model features |
+| Resolution Agent | Deterministic planner | Recommend safe actions and SQL review snippets |
+| Plan Critic Agent | Deterministic quality gate | Check that every anomaly category is covered; request one bounded re-plan if needed |
+| Validation Agent | Read-only Python checks | Compare input snapshots without modifying source data |
+| Memory Write Agent | Qdrant | Store compact anomaly summaries for future retrieval |
 
-## Technology stack
+### Tool-calling loop
+
+The PydanticAI investigator exposes two narrow tools:
+
+1. `lookup_evidence(evidence_refs)` — retrieves exact evidence items from the current incident's evidence catalogue.
+2. `search_prior_incidents(query)` — searches Qdrant for analogous historical findings.
+
+Every model-proposed hypothesis must cite one or more references in the current evidence catalogue. References not present in that catalogue are discarded. The LLM cannot execute SQL, update data, approve a remediation, or bypass the workflow's plan review.
+
+### State management
+
+The LangGraph shared state carries:
+
+- Incident ID and loaded datasets
+- Detected anomaly objects
+- Similar historical findings from Qdrant
+- Root-cause hypotheses
+- Downstream impact assets
+- Proposed remediation actions
+- Plan-review results and re-plan count
+- Read-only validation output
+- A typed `AgentTraceStep` for each significant workflow transition
+
+The trace is returned with the incident and displayed in the React dashboard.
+
+## Tech stack
 
 | Layer | Technology |
 |---|---|
 | Frontend | React, TypeScript, Vite |
-| UI components / charts | Lucide React, Recharts |
-| Backend | FastAPI, Pydantic |
-| Agent orchestration | LangGraph |
-| Optional LLM reasoning | Groq API |
+| Dashboard charts | Recharts |
+| API | Python, FastAPI, Pydantic |
+| Workflow orchestration | LangGraph |
+| Typed reasoning / tools | PydanticAI |
+| LLM provider | Groq (optional) |
+| Vector database | Qdrant |
+| Embeddings | FastEmbed |
 | Data analysis | Pandas, NumPy |
 | Local persistence | SQLite |
-| Hosted persistence | PostgreSQL (Neon / Supabase compatible) |
-| Testing | Pytest + TypeScript/Vite build |
-| Deployment | Vercel Services |
+| Hosted relational persistence | PostgreSQL (Supabase-compatible) |
+| Containers | Docker, Docker Compose |
+| Testing | Pytest + TypeScript/Vite production build |
+| CI | GitHub Actions |
+| Deployment | Vercel Services (React + FastAPI) |
+
+---
 
 ## Repository structure
 
 ```text
 DATASLEUTH-AI/
-├── api.py                         # FastAPI application and /api aliases
-├── config.py                      # Environment-based configuration
-├── requirements.txt                # Python dependencies
-├── pyproject.toml                  # Python package metadata
-├── vercel.json                     # React + FastAPI Vercel services and routing
+├── api.py
+├── config.py
+├── requirements.txt
+├── pyproject.toml
+├── Dockerfile
+├── compose.yaml
+├── vercel.json
+├── CLAUDE.md
+├── AGENTS.md
 ├── .env.example
+├── .github/workflows/tests.yml
+├── .agents/
+│   └── skills/
+│       ├── financial-incident-investigation/SKILL.md
+│       └── safe-agent-feature/SKILL.md
+├── .claude/
+│   └── skills/investigate-financial-incident/SKILL.md
+├── .kiro/
+│   └── steering/
+│       ├── product.md
+│       ├── tech.md
+│       └── structure.md
 ├── frontend/
+│   ├── Dockerfile
+│   ├── nginx.conf
 │   ├── package.json
-│   ├── index.html
-│   ├── vite.config.ts
 │   └── src/
-│       ├── App.tsx                 # React dashboard and investigation views
-│       ├── api.ts                  # Typed API client
+│       ├── App.tsx
+│       ├── api.ts
 │       ├── types.ts
 │       ├── main.tsx
 │       └── styles.css
 ├── datasleuth/
 │   ├── agents.py
-│   ├── database.py                 # SQLite / PostgreSQL store
+│   ├── database.py
 │   ├── demo_data.py
 │   ├── llm.py
+│   ├── memory.py
 │   ├── models.py
 │   ├── pipeline.py
+│   ├── pydantic_reasoner.py
 │   ├── rules.py
-│   └── workflow.py                 # LangGraph graph
+│   └── workflow.py
+├── data/
+│   └── README.md
+├── docs/
+│   └── JD_ALIGNMENT.md
 └── tests/
     ├── test_agents.py
+    ├── test_api.py
+    ├── test_memory.py
     ├── test_pipeline.py
+    ├── test_pydantic_reasoner.py
     ├── test_rules.py
     └── test_workflow.py
 ```
 
-## Run locally on Windows
+---
+
+## Quick start — Windows PowerShell
 
 ### 1. Clone the repository
 
@@ -126,7 +211,7 @@ git clone https://github.com/Mahaprasadnanda/DATASLEUTH-AI.git
 cd DATASLEUTH-AI
 ```
 
-### 2. Create the Python environment
+### 2. Create a Python environment
 
 ```powershell
 py -3.11 -m venv .venv
@@ -136,30 +221,29 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` and activate again.
-
-### 3. Generate synthetic financial datasets
+If PowerShell blocks activation, run this in the same terminal:
 
 ```powershell
-python -m datasleuth.demo_data
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
 ```
 
-This writes deterministic demo CSVs under `data/demo/`. The generated sample deliberately includes duplicate transaction IDs, null amounts, negative amounts that require business interpretation, and a low-volume latest batch.
+### 3. Start the FastAPI backend
 
-### 4. Start FastAPI
-
-Open Terminal 1:
+Terminal 1:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 uvicorn api:app --reload --port 8000
 ```
 
-FastAPI is available at `http://127.0.0.1:8000`; Swagger documentation is at `http://127.0.0.1:8000/docs`.
+- API: http://127.0.0.1:8000
+- Swagger docs: http://127.0.0.1:8000/docs
+- Health: http://127.0.0.1:8000/health
 
-### 5. Start the React frontend
+### 4. Start the React frontend
 
-Open Terminal 2:
+Terminal 2:
 
 ```powershell
 cd frontend
@@ -168,124 +252,292 @@ Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open `http://localhost:5173`. Vite proxies `/api/*` to the local FastAPI server at `http://127.0.0.1:8000`.
+Open http://localhost:5173. Vite proxies `/api/*` to the local FastAPI server.
 
-### 6. Run the tests and build
+### 5. Generate synthetic data
+
+The backend creates the five demo CSVs under `data/demo/` the first time an investigation is run. You can also generate them explicitly:
+
+```powershell
+python -m datasleuth.demo_data
+```
+
+### 6. Run tests and build
 
 From the repository root:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python -m pytest -q
-cd frontend
-npm run build
+npm install --prefix frontend
+npm run build --prefix frontend
 ```
 
-## Deploy React + FastAPI together on Vercel
+The automated test suite disables Qdrant integration for offline reproducibility. Qdrant behavior is tested with a mock client; the hosted/local vector service is configured separately.
 
-This repository includes a `vercel.json` using **Vercel Services**. Vercel Services lets one project deploy independently built frontend and backend services behind one public domain. It is currently documented as a beta feature; the Vercel project must use the Services framework preset. See the [Vercel Services guide](https://vercel.com/kb/guide/vercel-services) and [configuration reference](https://vercel.com/docs/services/config-reference).
+---
 
-### 1. Import the GitHub repository
+## Run the full stack with Docker Compose
 
-1. Open [Vercel New Project](https://vercel.com/new).
-2. Import `Mahaprasadnanda/DATASLEUTH-AI`.
-3. Use the repository root as the project root.
-4. Select the **Services** framework preset if Vercel does not detect it automatically.
-5. Keep the committed `vercel.json`; it defines the Vite frontend service, FastAPI backend service, and public rewrites.
+Docker Compose starts the frontend, API, PostgreSQL, and Qdrant together. This is the easiest way to demonstrate all services locally.
 
-The Vercel service configuration is:
+### 1. Configure environment
 
-- Frontend root: `frontend/` (Vite).
-- Backend root: repository root (FastAPI entry point `api:app`).
-- `/api/*` requests are routed to FastAPI.
-- Other paths are routed to the React frontend.
-- `/docs`, `/openapi.json`, and `/redoc` are routed to FastAPI.
+```powershell
+Copy-Item .env.example .env
+```
 
-Both services share the same deployment domain, so the browser can call `/api` without cross-origin configuration.
-
-### 2. Add Vercel environment variables
-
-Open **Project → Settings → Environment Variables**. Add the variables for Production, Preview, and Development as appropriate.
-
-| Variable | Example / value | Purpose |
-|---|---|---|
-| `VITE_API_BASE_URL` | `/api` | Public API path used by React |
-| `GROQ_API_KEY` | Your Groq key | Private LLM credential |
-| `DATASLEUTH_LLM_ENABLED` | `true` | Enables optional Groq hypotheses |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model identifier |
-| `DATABASE_URL` | PostgreSQL connection URL | Persistent hosted incident history |
-| `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Writable temporary demo-data directory |
-| `DATASLEUTH_DB_PATH` | `/tmp/datasleuth.db` | Temporary SQLite fallback only |
-
-**Secret handling:** Do not prefix `GROQ_API_KEY` with `VITE_`. Vite-prefixed variables are embedded into browser-delivered frontend code and are not secret. The Groq key must remain a backend environment variable.
-
-The app works without a Groq key; leave `DATASLEUTH_LLM_ENABLED=false` until the secret is configured.
-
-### 3. Configure durable database storage
-
-For local development, DATASLEUTH uses SQLite. Vercel Functions have an ephemeral filesystem; a SQLite file written by one function instance is not a reliable shared database and may disappear when that instance stops. For durable hosted incident history, create a PostgreSQL database (for example, Neon or Supabase) and set its connection string as `DATABASE_URL` in Vercel.
-
-The application automatically uses PostgreSQL when `DATABASE_URL` is a `postgres://` or `postgresql://` URL. If it is absent, the hosted demo falls back to SQLite under `/tmp`, which is temporary and must not be treated as persistent storage.
-
-See [Vercel Function filesystem guidance](https://vercel.com/docs/functions/runtimes#file-system-support).
-
-### 4. Deploy and verify
-
-After deployment:
-
-- Open the Vercel deployment URL for the React dashboard.
-- Open `/api/health` to verify FastAPI returns `{"status":"healthy"}`.
-- Open `/docs` to inspect the API.
-- Run an investigation from the dashboard.
-- Verify anomaly findings, root-cause evidence, downstream lineage, validation, and approval.
-- Check Vercel Function logs if an API call fails.
-
-When changing environment variables, redeploy so the frontend build and backend functions receive the updated values.
-
-## API reference
-
-The existing unprefixed FastAPI paths remain available locally. Matching `/api` aliases are added for the React/Vercel deployment.
-
-| Method | Local path | React / Vercel path | Description |
-|---|---|---|---|
-| GET | `/health` | `/api/health` | API health |
-| POST | `/investigations/run` | `/api/investigations/run` | Start an investigation |
-| GET | `/incidents` | `/api/incidents` | List saved incidents |
-| GET | `/incidents/{id}` | `/api/incidents/{id}` | Retrieve one incident |
-| POST | `/incidents/{id}/validate` | `/api/incidents/{id}/validate` | Read-only validation preview |
-| POST | `/incidents/{id}/approve` | `/api/incidents/{id}/approve` | Record a human approval |
-
-## Optional Groq integration
-
-The deterministic workflow is fully functional without an LLM API key. To enable additional evidence-grounded root-cause hypotheses locally, add the following to `.env`:
+Keep `DATASLEUTH_QDRANT_ENABLED=true`. To enable LLM-based suggestions, add a Groq key to `.env`:
 
 ```dotenv
 DATASLEUTH_LLM_ENABLED=true
 GROQ_API_KEY=your_groq_api_key
 GROQ_MODEL=llama-3.3-70b-versatile
+DATASLEUTH_REASONER_MODEL=groq:llama-3.3-70b-versatile
 ```
 
-For Vercel, configure the same values in Project Environment Variables. The LLM receives anomaly summaries and pipeline-log messages, not raw transaction rows. Suggestions without valid references to the supplied evidence catalogue are discarded. If the provider is unavailable, the deterministic investigation continues.
+The application works without Groq; the deterministic investigator remains available.
 
-Never send real customer, card, account, loan, or other confidential financial data to an external model.
+### 2. Build and run
 
-## Important implementation notes
+```powershell
+docker compose up --build
+```
 
-- **Agentic workflow:** LangGraph coordinates explicit specialist nodes over shared state.
-- **Evidence grounding:** deterministic checks are the source of measured findings. LLM suggestions are additive and non-authoritative.
-- **Human-in-the-loop:** approval records an accountable review decision; it does not execute SQL.
-- **Read-only validation:** previews operate on copies of loaded DataFrames.
-- **Serverless data files:** demo datasets are generated under `/tmp` on Vercel because deployed function filesystems are not general-purpose writable storage.
-- **Durable history:** use PostgreSQL through `DATABASE_URL`; SQLite is intended for local development and temporary demos.
+Open:
 
-## Future enhancements
+| Service | URL |
+|---|---|
+| React dashboard | http://localhost:3000 |
+| FastAPI Swagger | http://localhost:8000/docs |
+| FastAPI health | http://localhost:8000/health |
+| Qdrant dashboard | http://localhost:6333/dashboard |
+| PostgreSQL | localhost:5432 |
 
-- OpenLineage or warehouse-native lineage ingestion.
-- Versioned data contracts with Great Expectations or Soda.
-- Time-aware anomaly baselines by source, product, region, and weekday.
-- Role-based access control and immutable audit events.
-- Conditional LangGraph re-investigation and checkpointing.
-- Staging-only remediation adapters with transaction rollback and mandatory approval.
+Docker Compose uses named volumes for PostgreSQL, Qdrant, demo data, and the FastEmbed model cache. The local Qdrant port is bound to localhost only; do not expose an unauthenticated Qdrant instance to an untrusted network.
+
+Stop the stack:
+
+```powershell
+docker compose down
+```
+
+Remove local container data only when you deliberately want to reset the demo:
+
+```powershell
+docker compose down -v
+```
+
+---
+
+## Optional LLM setup — Groq through PydanticAI
+
+PydanticAI is the typed reasoning layer. The current Groq configuration is:
+
+```dotenv
+DATASLEUTH_LLM_ENABLED=true
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=llama-3.3-70b-versatile
+DATASLEUTH_REASONER_MODEL=groq:llama-3.3-70b-versatile
+```
+
+Get a key from [Groq Console](https://console.groq.com/keys).
+
+When enabled, the PydanticAI investigator can call the evidence lookup and Qdrant memory tools before producing a structured `RootCauseAnalysis`. Its hypotheses are additive to the deterministic investigator. If Groq is unavailable, the deterministic path completes.
+
+Never add provider credentials to source code, Git history, frontend environment variables, or screenshots.
+
+---
+
+## Qdrant semantic memory
+
+DATASLEUTH uses Qdrant and FastEmbed to store and retrieve compact anomaly summaries.
+
+### Local development
+
+- With Docker Compose, the API connects to `http://qdrant:6333`.
+- Without Docker, the Qdrant client uses embedded local storage at `.qdrant/`.
+- FastEmbed downloads its embedding model on first use and caches it under the configured cache directory.
+
+Configuration:
+
+```dotenv
+DATASLEUTH_QDRANT_ENABLED=true
+QDRANT_URL=
+QDRANT_API_KEY=
+QDRANT_PATH=.qdrant
+QDRANT_COLLECTION=datasleuth_incident_memory
+```
+
+### Hosted deployment
+
+Create a Qdrant Cloud cluster and configure:
+
+- `DATASLEUTH_QDRANT_ENABLED=true`
+- `QDRANT_URL=https://your-cluster-endpoint`
+- `QDRANT_API_KEY=your_qdrant_api_key`
+- `QDRANT_COLLECTION=datasleuth_incident_memory`
+
+Qdrant stores only compact anomaly evidence summaries and incident identifiers—not transaction rows, customer records, account identifiers, or raw CSV content.
+
+See [Qdrant's official quick start](https://qdrant.tech/documentation/quick_start/) and [FastEmbed integration](https://qdrant.github.io/fastembed/).
+
+---
+
+## PostgreSQL and Supabase
+
+Local quick-start mode uses SQLite. For a multi-instance hosted deployment, configure a managed PostgreSQL database, such as Supabase:
+
+```dotenv
+DATABASE_URL=postgresql://...
+```
+
+The backend uses Psycopg and automatically selects PostgreSQL when `DATABASE_URL` is a `postgres://` or `postgresql://` URL.
+
+For serverless functions, use a suitable Supabase pooler connection string (transaction mode is intended for serverless/edge clients). Keep the database password private and enable SSL. See [Supabase's PostgreSQL connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres).
+
+SQLite files on Vercel's function filesystem are ephemeral. Do not rely on them for cross-instance or durable incident history.
+
+---
+
+## Deploy React + FastAPI on Vercel
+
+The repository includes a `vercel.json` that defines two Vercel Services:
+
+- `frontend`: Vite/React, rooted at `frontend/`
+- `backend`: FastAPI, rooted at the repository root with entry point `api:app`
+
+Requests under `/api/*` route to FastAPI; all other paths route to React. The backend exposes the same unprefixed routes for local development and matching `/api/*` aliases for the browser.
+
+Vercel Services are currently in Beta and support separate frontend/backend services under one project and deployment URL. See [Vercel Services](https://vercel.com/docs/services) and [service routing](https://vercel.com/docs/services/routing).
+
+### Deployment steps
+
+1. Open [Vercel New Project](https://vercel.com/new).
+2. Import `Mahaprasadnanda/DATASLEUTH-AI`.
+3. Keep the repository root as the project root.
+4. Select the **Services** framework preset if it is not detected automatically.
+5. Keep the committed `vercel.json` service and rewrite configuration.
+6. Add the environment variables below to the appropriate Production/Preview environments.
+7. Deploy, then verify `/api/health` and `/docs`.
+
+### Vercel environment variables
+
+| Variable | Example | Purpose |
+|---|---|---|
+| `VITE_API_BASE_URL` | `/api` | Same-origin API path used by React |
+| `DATABASE_URL` | Supabase PostgreSQL connection string | Durable incident and approval history |
+| `DATASLEUTH_LLM_ENABLED` | `true` | Enable PydanticAI + Groq reasoning |
+| `GROQ_API_KEY` | Private secret | Groq authentication |
+| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model name |
+| `DATASLEUTH_REASONER_MODEL` | `groq:llama-3.3-70b-versatile` | PydanticAI model registry string |
+| `DATASLEUTH_QDRANT_ENABLED` | `true` | Enable Qdrant memory |
+| `QDRANT_URL` | Qdrant Cloud endpoint | Remote vector database |
+| `QDRANT_API_KEY` | Private secret | Qdrant authentication |
+| `QDRANT_COLLECTION` | `datasleuth_incident_memory` | Vector collection |
+| `DATASLEUTH_DATA_DIR` | `/tmp/datasleuth-demo` | Temporary synthetic input directory |
+
+**Never prefix secrets with `VITE_`.** Vite-prefixed variables are embedded in browser-delivered frontend code. Keep Groq, Qdrant, and database credentials server-side.
+
+If Qdrant is not configured in Vercel, vector memory defaults to disabled rather than silently relying on ephemeral local storage. If Groq is not configured, deterministic investigation remains available.
+
+### Post-deployment checks
+
+| URL | Expected result |
+|---|---|
+| `https://your-domain.vercel.app/` | React dashboard |
+| `https://your-domain.vercel.app/api/health` | `{"status":"healthy"}` |
+| `https://your-domain.vercel.app/docs` | FastAPI Swagger docs |
+
+Run an investigation from the dashboard. Confirm the agent trace, anomaly findings, similar incident retrieval, root-cause evidence, downstream lineage, plan review, validation, and human approval.
+
+---
+
+## API reference
+
+The existing unprefixed FastAPI routes remain available locally. Matching `/api` aliases are used by the React/Vercel frontend.
+
+| Method | Local route | React/Vercel route | Description |
+|---|---|---|---|
+| GET | `/health` | `/api/health` | Health check |
+| POST | `/investigations/run` | `/api/investigations/run` | Run and persist an investigation |
+| GET | `/incidents` | `/api/incidents` | List saved incidents |
+| GET | `/incidents/{id}` | `/api/incidents/{id}` | Retrieve one incident |
+| POST | `/incidents/{id}/validate` | `/api/incidents/{id}/validate` | Run read-only validation |
+| POST | `/incidents/{id}/approve` | `/api/incidents/{id}/approve` | Record human approval |
+
+Example:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/investigations/run
+```
+
+---
+
+## Example incident walkthrough
+
+The generated synthetic data includes duplicate transaction identifiers, missing transaction amounts, negative amounts that require business interpretation, and a reduced latest batch. Pipeline metadata includes a schema-mapping warning.
+
+A typical dashboard run demonstrates:
+
+1. Data-quality detection and anomaly severity.
+2. Qdrant retrieval of similar past anomaly summaries.
+3. PydanticAI root-cause suggestions with evidence references and unknowns.
+4. Business impact through downstream asset lineage.
+5. A remediation plan whose category coverage is checked by the Plan Critic Agent.
+6. A read-only validation preview.
+7. A human approval record. No SQL is executed.
+
+Screenshots added to the repository should be genuine screenshots of the deployed application using synthetic data.
+
+---
+
+## Developer agent tooling
+
+The project includes repository-native guidance for the agentic developer tools listed in the LUMIQ role.
+
+### Claude Code
+- `CLAUDE.md`: codebase map, architecture, conventions, safety invariants, and validation commands.
+- `.claude/skills/investigate-financial-incident/SKILL.md`: reusable workflow for incident investigation.
+
+### Google Antigravity
+- `AGENTS.md`: shared project constraints.
+- `.agents/skills/`: workspace skills using the Agent Skills `SKILL.md` format.
+
+### Kiro
+- `.kiro/steering/product.md`: product mission and principles.
+- `.kiro/steering/tech.md`: stack and engineering constraints.
+- `.kiro/steering/structure.md`: repository conventions and file responsibilities.
+
+These files make the repository ready to use with these coding agents; the developer can open the repo in the relevant tool and invoke its skills/steering. They are developer-side workflows, not runtime dependencies of the deployed application.
+
+---
+
+## JD alignment
+
+See [docs/JD_ALIGNMENT.md](docs/JD_ALIGNMENT.md) for a requirement-by-requirement mapping to the AI Engineering Intern role.
+
+The project demonstrates Python, JavaScript/TypeScript, LangGraph, PydanticAI, tool calling, shared workflow state, Qdrant, Supabase-compatible PostgreSQL, Docker, and full-stack integration. It also includes Claude Code, Antigravity, and Kiro project configuration.
+
+## Tests and CI
+
+GitHub Actions runs:
+- Python unit and integration tests with `python -m pytest -q`
+- React TypeScript compilation and Vite production build with `npm run build --prefix frontend`
+
+Qdrant and Groq are external/optional dependencies. CI tests their interfaces with deterministic fixtures and does not require API credentials or download embedding models.
+
+---
+
+## Safety and limitations
+
+- All bundled records are synthetic.
+- Confidence scores are heuristic match-strength values, not calibrated probabilities.
+- Similarity retrieval is contextual assistance, not proof of causation.
+- Anomaly signal counts may overlap and are not unique customer/transaction counts.
+- SQL snippets are review artifacts and are not executed.
+- The demo does not provide authentication, authorization, regulatory certification, or production-grade change management.
+- Production use would require security review, role-based access, immutable audit logs, real data contracts, source-system adapters, privacy controls, observability, and tested rollback procedures.
 
 ## License
 
