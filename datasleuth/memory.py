@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from threading import RLock
+import os
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -95,6 +96,12 @@ class QdrantIncidentMemory:
 @lru_cache(maxsize=1)
 def get_incident_memory() -> QdrantIncidentMemory:
     """Reuse one client per process (important for serverless warm instances)."""
-    if not QDRANT_ENABLED:
+    configured = os.getenv("DATASLEUTH_QDRANT_ENABLED")
+    enabled = (
+        configured.strip().lower() in {"1", "true", "yes"}
+        if configured is not None
+        else QDRANT_ENABLED
+    )
+    if not enabled:
         raise RuntimeError("Qdrant incident memory is disabled by configuration.")
     return QdrantIncidentMemory()
