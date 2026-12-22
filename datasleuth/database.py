@@ -1,6 +1,5 @@
 """SQLite for local development and PostgreSQL for hosted persistence."""
 from contextlib import contextmanager
-import os
 import sqlite3
 from pathlib import Path
 from typing import Iterator, Any
@@ -11,7 +10,7 @@ from datasleuth.models import Incident
 class IncidentStore:
     def __init__(self, path: str | Path = "datasleuth.db"):
         self.path = str(path)
-        self.database_url = os.getenv("DATABASE_URL", "").strip()
+        self.database_url = __import__("os").environ.get("DATABASE_URL", "").strip()
         self.use_postgres = self.database_url.startswith(("postgres://", "postgresql://"))
 
         if self.use_postgres:
@@ -31,18 +30,30 @@ class IncidentStore:
 
         self._initialise()
 
+    @property
+    def provider(self) -> str:
+        return "postgresql" if self.use_postgres else "sqlite"
+
+    @property
+    def durable_by_design(self) -> bool:
+        # Hosted PostgreSQL is managed separately from the application container.
+        # SQLite may be persistent locally, but is ephemeral on Render Free.
+        return self.use_postgres
+
     @contextmanager
     def _connection(self) -> Iterator[Any]:
         if self.use_postgres:
             import psycopg
             from psycopg.rows import dict_row
+
             connection = psycopg.connect(
                 self.database_url,
                 row_factory=dict_row,
                 prepare_threshold=None,
+                connect_timeout=8,
             )
         else:
-            connection = sqlite3.connect(self.path)
+            connection = sqlite3.connect(self.path, timeout=8)
             connection.row_factory = sqlite3.Row
         try:
             yield connection
@@ -67,6 +78,12 @@ class IncidentStore:
                 status TEXT NOT NULL,
                 payload TEXT NOT NULL
             )""")
+
+    def check_connection(self) -> bool:
+        """Execute a cheap query to verify that the configured database is reachable."""
+        with self._connection() as conn:
+            row = self._execute(conn, "SELECT 1 AS ok").fetchone()
+        return bool(row and row["ok"] == 1)
 
     def save(self, incident: Incident) -> None:
         payload = incident.model_dump_json()
@@ -109,6 +126,7 @@ class IncidentStore:
         if incident is None:
             return None
         from datetime import datetime, timezone
+
         incident.status = "approved"
         incident.approved_by = approver
         incident.approved_at = datetime.now(timezone.utc)
