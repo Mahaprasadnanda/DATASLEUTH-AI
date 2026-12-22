@@ -19,3 +19,6 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env.local
 .vercel/
+.qdrant/
+qdrant_storage/
+.fastembed_cache/
