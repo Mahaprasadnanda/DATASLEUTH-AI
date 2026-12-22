@@ -77,3 +77,23 @@ export interface ValidationResult {
   row_counts_after: Record<string, number>;
   actions_reviewed: number;
 }
+
+
+export interface DependencyCheck {
+  status: string;
+  provider?: string;
+  durable?: boolean;
+  model?: string;
+  key_present?: boolean;
+  detail: string;
+}
+
+export interface DependencyHealth {
+  status: "ready" | "incomplete";
+  checks: {
+    database: DependencyCheck;
+    qdrant: DependencyCheck;
+    groq: DependencyCheck;
+  };
+  notes: string[];
+}
