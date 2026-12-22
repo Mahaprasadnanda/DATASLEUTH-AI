@@ -2,10 +2,13 @@
 
 The original routes remain available for local API use. /api-prefixed aliases
 are exposed for the React frontend when both services share a Vercel deployment.
+
+Keep module import lightweight: Vercel must be able to invoke /health without
+loading the Pandas/LangGraph/PydanticAI investigation stack. Heavy application
+modules are imported inside the endpoints that actually need them.
 """
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from datasleuth.pipeline import run_investigation, get_store, validate_incident
 
 app = FastAPI(
     title="DATASLEUTH AI API",
@@ -25,22 +28,29 @@ def root():
 
 @app.get("/health")
 def health():
+    # Intentionally independent of database, vector store, and agent imports.
     return {"status": "healthy"}
 
 
 @app.post("/investigations/run")
 def run():
+    from datasleuth.pipeline import get_store, run_investigation
+
     incident = run_investigation(store=get_store())
     return incident.model_dump(mode="json")
 
 
 @app.get("/incidents")
 def list_incidents(limit: int = 50):
+    from datasleuth.pipeline import get_store
+
     return [item.model_dump(mode="json") for item in get_store().list(limit)]
 
 
 @app.get("/incidents/{incident_id}")
 def get_incident(incident_id: str):
+    from datasleuth.pipeline import get_store
+
     incident = get_store().get(incident_id)
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -49,6 +59,8 @@ def get_incident(incident_id: str):
 
 @app.post("/incidents/{incident_id}/validate")
 def validate(incident_id: str):
+    from datasleuth.pipeline import get_store, validate_incident
+
     incident = get_store().get(incident_id)
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
@@ -57,6 +69,8 @@ def validate(incident_id: str):
 
 @app.post("/incidents/{incident_id}/approve")
 def approve(incident_id: str, request: ApprovalRequest):
+    from datasleuth.pipeline import get_store
+
     incident = get_store().approve(incident_id, request.approver)
     if incident is None:
         raise HTTPException(status_code=404, detail="Incident not found")
